@@ -1,0 +1,112 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/*
+| Design tokens. Brand colours come from per-tenant CSS variables emitted by
+| ThemePalette (--brand-primary etc.); neutral tokens are fixed so contrast
+| stays predictable whatever a client picks.
+*/
+@theme {
+    --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+    --color-surface: #F7F8FA;
+    --color-surface-raised: #FFFFFF;
+    --color-surface-sunken: #EEF0F4;
+    --color-line: #E3E6EC;
+    --color-ink: #0F172A;
+    --color-ink-muted: #475569;
+    --color-ink-subtle: #64748B;
+
+    --color-brand: var(--brand-primary);
+    --color-brand-contrast: var(--brand-primary-contrast);
+    --color-brand-secondary: var(--brand-secondary);
+    --color-brand-accent: var(--brand-accent);
+    --color-sidebar: var(--brand-sidebar);
+    --color-sidebar-contrast: var(--brand-sidebar-contrast);
+
+    --color-success: #15803D;
+    --color-warning: #B45309;
+    --color-danger: #B91C1C;
+    --color-info: #1D4ED8;
+
+    --radius-card: 14px;
+    --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px rgb(15 23 42 / 0.05);
+}
+
+[data-theme='dark'] {
+    --color-surface: #0B1120;
+    --color-surface-raised: #111827;
+    --color-surface-sunken: #0F172A;
+    --color-line: #1F2937;
+    --color-ink: #E5E7EB;
+    --color-ink-muted: #9CA3AF;
+    --color-ink-subtle: #6B7280;
+}
+
+@layer components {
+    .card {
+        @apply rounded-[var(--radius-card)] border border-line bg-surface-raised shadow-[var(--shadow-card)];
+    }
+
+    .btn,
+    .btn-primary,
+    .btn-secondary,
+    .btn-danger {
+        @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60;
+    }
+
+    .btn-primary {
+        @apply bg-brand text-brand-contrast hover:brightness-110;
+    }
+
+    .btn-secondary {
+        @apply border border-line bg-surface-raised text-ink hover:bg-surface-sunken;
+    }
+
+    .btn-danger {
+        @apply bg-danger text-white hover:brightness-110;
+    }
+
+    .label {
+        @apply block text-sm font-medium text-ink;
+    }
+
+    .table-head {
+        @apply border-b border-line bg-surface-sunken/60 text-xs uppercase tracking-wide text-ink-subtle;
+    }
+
+    .badge {
+        @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
+    }
+
+    .field {
+        @apply block w-full rounded-lg border border-line bg-surface-raised px-3 py-2.5 text-sm text-ink shadow-xs transition
+            placeholder:text-ink-subtle focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none
+            disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:opacity-70;
+    }
+
+    .field-error {
+        @apply border-danger focus:border-danger focus:ring-danger/20;
+    }
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

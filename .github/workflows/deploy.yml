@@ -1,0 +1,258 @@
+name: Test & deploy to Hostinger
+
+# Every push to main: tests -> production build (composer + Vite) -> rsync to Hostinger over SSH
+# -> on the server: backup, maintenance mode, new migrations only, catalogue sync, caches, back online.
+# Setup guide: docs/AUTO_DEPLOY.md
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deployments at the same time; a newer push waits for the running one.
+concurrency:
+  group: hostinger-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (repository uses SHA-256 objects; actions/checkout supports only SHA-1)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            clone --quiet --no-tags "https://github.com/${{ github.repository }}.git" .
+          git checkout --quiet --detach "${{ github.sha }}"
+          git log -1 --format='Testing %h %s'
+
+      - name: Migration safety (already-deployed migrations must never be edited or deleted)
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -z "$BEFORE" ] || [ -z "${BEFORE//0/}" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "No previous commit to compare with - skipping"; exit 0
+          fi
+          changed=$(git diff --name-only --diff-filter=MDR "$BEFORE" HEAD -- database/migrations)
+          if [ -n "$changed" ]; then
+            echo "::error::Existing migrations were modified or deleted. Add a NEW migration instead:"
+            echo "$changed"; exit 1
+          fi
+          echo "OK - only new migrations"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, pdo_sqlite, sqlite3, mbstring, openssl, bcmath, fileinfo, gd, dom, xml, zip, curl, intl, sodium
+          tools: composer:v2
+          coverage: none
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Build browser assets
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+
+      - name: PHPUnit
+        run: vendor/bin/phpunit
+
+  deploy:
+    name: Deploy to Hostinger (SSH)
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SSH_PORT: ${{ vars.SSH_PORT || '22' }}
+      SSH_USER: ${{ vars.SSH_USER }}
+      # Application folder (OUTSIDE public_html), relative to the SSH home directory or absolute.
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      # Web root of the domain (the public_html folder). Receives the contents of public/.
+      PUBLIC_PATH: ${{ vars.PUBLIC_PATH }}
+      PHP_BIN: ${{ vars.PHP_BIN || 'php' }}
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      - name: Check deployment settings
+        id: cfg
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          for v in SSH_HOST SSH_USER DEPLOY_PATH PUBLIC_PATH SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do [ -z "${!v}" ] && missing="$missing $v"; done
+          if [ -n "$missing" ]; then
+            echo "::warning::Not configured:$missing - skipping deployment. See docs/AUTO_DEPLOY.md"
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Safety: never sync (with --delete) into the home directory or the filesystem root.
+          for p in "$DEPLOY_PATH" "$PUBLIC_PATH"; do
+            case "${p%/}" in
+              ""|"/"|"."|"~"|"/home/$SSH_USER"|"domains") echo "::error::Path '$p' is not allowed"; exit 1 ;;
+            esac
+          done
+          case "$DEPLOY_PATH" in *public_html*) echo "::error::DEPLOY_PATH must be OUTSIDE public_html (.env and storage must not be web-accessible)"; exit 1 ;; esac
+          case "$PUBLIC_PATH" in *public_html*) ;; *) echo "::error::PUBLIC_PATH must be a public_html folder"; exit 1 ;; esac
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host deploy-target\n  HostName %s\n  Port %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' \
+            "$SSH_HOST" "$SSH_PORT" "$SSH_USER" > ~/.ssh/config
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check server (SSH login, folders, PHP version)
+        id: server
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          ssh deploy-target "test -d '$PUBLIC_PATH' || { echo 'Folder $PUBLIC_PATH not found on the server'; exit 1; }; \
+            mkdir -p '$DEPLOY_PATH' && \
+            $PHP_BIN -r 'echo \"PHP \", PHP_VERSION, PHP_EOL; exit(PHP_VERSION_ID >= 80200 ? 0 : 1);' \
+            || { echo 'PHP CLI must be 8.2+ (set the PHP_BIN variable, e.g. /opt/alt/php83/usr/bin/php)'; exit 1; }"
+          app_abs=$(ssh deploy-target "cd '$DEPLOY_PATH' && pwd")
+          echo "Application folder: $app_abs"
+          echo "app_abs=$app_abs" >> "$GITHUB_OUTPUT"
+
+      # Fresh checkout: nothing generated by the tests can reach the server.
+      - name: Checkout (repository uses SHA-256 objects; actions/checkout supports only SHA-1)
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            clone --quiet --no-tags "https://github.com/${{ github.repository }}.git" .
+          git checkout --quiet --detach "${{ github.sha }}"
+          git log -1 --format='Deploying %h %s'
+
+      - uses: shivammathur/setup-php@v2
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, openssl, bcmath, fileinfo, gd, dom, xml, zip, curl, intl, sodium
+          tools: composer:v2
+          coverage: none
+
+      - name: Build PHP dependencies (production)
+        if: steps.cfg.outputs.ready == 'true'
+        run: composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist --no-progress
+
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Build browser assets
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          rm -f public/hot
+
+      # public_html gets a copy of public/ whose index.php boots the app from DEPLOY_PATH.
+      - name: Prepare web root
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          APP_ABS: ${{ steps.server.outputs.app_abs }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/webroot"
+          cp -a public/. "$RUNNER_TEMP/webroot/"
+          cat > "$RUNNER_TEMP/webroot/index.php" <<PHP
+          <?php
+
+          use Illuminate\Foundation\Application;
+          use Illuminate\Http\Request;
+
+          define('LARAVEL_START', microtime(true));
+
+          \$base = '${APP_ABS}';
+
+          if (file_exists(\$maintenance = \$base.'/storage/framework/maintenance.php')) {
+              require \$maintenance;
+          }
+
+          require \$base.'/vendor/autoload.php';
+
+          /** @var Application \$app */
+          \$app = require_once \$base.'/bootstrap/app.php';
+          \$app->usePublicPath(__DIR__);
+
+          \$app->handleRequest(Request::capture());
+          PHP
+          php -l "$RUNNER_TEMP/webroot/index.php"
+
+      - name: Backup and maintenance mode (installed sites only)
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          ssh deploy-target "cd '$DEPLOY_PATH' && \
+            if [ -f vendor/autoload.php ] && { [ -f storage/app/installed.json ] || grep -q '^HRMS_INSTALLED=true' .env 2>/dev/null; }; then \
+              $PHP_BIN artisan hrms:backup --no-files && $PHP_BIN artisan down --retry=60; \
+            else echo 'Not installed yet - no backup needed'; fi"
+
+      # rsync uploads only what changed and removes files deleted from the repo.
+      # PROTECTED on the server (never overwritten or deleted): .env, storage/ (uploads, backups,
+      # logs, sessions, installed.json), generated bootstrap/cache files.
+      - name: Sync application (rsync over SSH)
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          rsync -rlptz --delete --chmod=D755,F644 --itemize-changes --stats -e ssh \
+            --filter='P /.env' \
+            --filter='P /storage/***' \
+            --filter='P /bootstrap/cache/***' \
+            --filter='P /public/storage' \
+            --exclude='/.git/' --exclude='/.github/' --exclude='/node_modules/' --exclude='/tests/' \
+            --exclude='/.tools/' --exclude='/build/' --exclude='/.env' --exclude='/.env.backup' \
+            --exclude='/.phpunit.result.cache' --exclude='/.phpunit.cache/' --exclude='/phpunit.xml' \
+            ./ "deploy-target:${DEPLOY_PATH%/}/" | { grep -v '^\.' || true; } | tail -n 60
+          ssh deploy-target "cd '$DEPLOY_PATH' && chmod +x artisan && \
+            mkdir -p storage/app/private storage/app/public storage/app/backups storage/framework/cache/data \
+                     storage/framework/sessions storage/framework/views storage/logs bootstrap/cache"
+
+      - name: Sync web root (public_html)
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          rsync -rlptz --delete --chmod=D755,F644 --itemize-changes --stats -e ssh \
+            --filter='P /.well-known/***' \
+            --filter='P /.user.ini' \
+            --filter='P /php.ini' \
+            --filter='P /storage' \
+            "$RUNNER_TEMP/webroot/" "deploy-target:${PUBLIC_PATH%/}/" | { grep -v '^\.' || true; } | tail -n 40
+
+      - name: Migrate and rebuild caches (installed sites only)
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          ssh deploy-target "cd '$DEPLOY_PATH' && \
+            if [ -f storage/app/installed.json ] || grep -q '^HRMS_INSTALLED=true' .env 2>/dev/null; then \
+              $PHP_BIN artisan migrate --force && \
+              $PHP_BIN artisan hrms:catalogue && \
+              $PHP_BIN artisan optimize:clear && \
+              $PHP_BIN artisan config:cache && $PHP_BIN artisan route:cache && $PHP_BIN artisan view:cache; \
+            else \
+              $PHP_BIN artisan optimize:clear; \
+              echo '::notice::Files deployed. Finish the first install in the browser: APP_URL/install'; \
+            fi"
+
+      - name: Back online
+        if: always() && steps.cfg.outputs.ready == 'true'
+        run: ssh deploy-target "cd '$DEPLOY_PATH' && if [ -f storage/framework/down ]; then $PHP_BIN artisan up; fi"
+
+      - name: Smoke test
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          if [ -z "$APP_URL" ]; then echo "APP_URL not set - skipping smoke test"; exit 0; fi
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 "${APP_URL%/}/")
+          echo "GET / -> HTTP $code"
+          case "$code" in 200|301|302) ;; *) echo "::error::Site is not responding normally after deploy"; exit 1 ;; esac

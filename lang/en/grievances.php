@@ -1,0 +1,27 @@
+<?php
+
+return [
+    'title' => 'Grievances',
+    'mine' => 'My grievances',
+    'cases' => 'Open cases',
+    'none' => 'No grievances.',
+    'raise' => 'Raise a grievance',
+    'confidential' => 'Grievances are confidential. Only you and the people who handle grievances can see this case, and every access is logged.',
+    'categories' => ['harassment' => 'Harassment', 'discrimination' => 'Discrimination', 'workplace' => 'Workplace conditions', 'pay' => 'Pay and benefits', 'manager' => 'Manager or colleague', 'policy' => 'Policy', 'other' => 'Other'],
+    'statuses' => ['submitted' => 'Submitted', 'under_review' => 'Under review', 'resolved' => 'Resolved', 'closed' => 'Closed', 'rejected' => 'Not upheld'],
+    'fields' => ['category' => 'Category', 'subject' => 'Subject', 'description' => 'What happened?', 'against' => 'Person or team involved (optional)', 'incident_date' => 'When did it happen? (optional)'],
+    'submit' => 'Submit confidentially',
+    'submitted' => 'Grievance :number submitted.',
+    'reporter' => 'Raised by',
+    'handler' => 'Handler',
+    'unassigned' => 'Unassigned',
+    'resolution' => 'Resolution (shared with the employee)',
+    'conversation' => 'Updates',
+    'add_note' => 'Add update',
+    'internal' => 'Internal note (not visible to the employee)',
+    'internal_badge' => 'Internal',
+    'update' => 'Update case',
+    'noted' => 'Update added.',
+    'updated' => 'Case updated.',
+    'all_open' => 'Open',
+];

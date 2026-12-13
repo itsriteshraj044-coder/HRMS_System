@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Support;
+
+/**
+ * Morph aliases for HR module models (audit log "auditable" types).
+ * Each module phase appends its models here so audit entries never store
+ * raw class names.
+ */
+final class MorphMap
+{
+    /** @return array<string,class-string> */
+    public static function modules(): array
+    {
+        return [
+            'branch' => \App\Models\Branch::class,
+            'department' => \App\Models\Department::class,
+            'designation' => \App\Models\Designation::class,
+            'grade' => \App\Models\Grade::class,
+            'cost_centre' => \App\Models\CostCentre::class,
+            'employee' => \App\Models\Employee::class,
+            'holiday_calendar' => \App\Models\HolidayCalendar::class,
+            'holiday' => \App\Models\Holiday::class,
+            'shift' => \App\Models\Shift::class,
+            'attendance_record' => \App\Models\AttendanceRecord::class,
+            'attendance_regularization' => \App\Models\AttendanceRegularization::class,
+            'leave_type' => \App\Models\LeaveType::class,
+            'leave_balance' => \App\Models\LeaveBalance::class,
+            'leave_request' => \App\Models\LeaveRequest::class,
+            'salary_component' => \App\Models\SalaryComponent::class,
+            'employee_salary' => \App\Models\EmployeeSalary::class,
+            'payroll_run' => \App\Models\PayrollRun::class,
+            'payslip' => \App\Models\Payslip::class,
+            'payroll_adjustment' => \App\Models\PayrollAdjustment::class,
+            'expense_category' => \App\Models\ExpenseCategory::class,
+            'expense_claim' => \App\Models\ExpenseClaim::class,
+            'reimbursement' => \App\Models\Reimbursement::class,
+            'loan' => \App\Models\Loan::class,
+            'benefit_plan' => \App\Models\BenefitPlan::class,
+            'benefit_enrollment' => \App\Models\BenefitEnrollment::class,
+            'job_requisition' => \App\Models\JobRequisition::class,
+            'job_opening' => \App\Models\JobOpening::class,
+            'candidate' => \App\Models\Candidate::class,
+            'job_application' => \App\Models\JobApplication::class,
+            'job_offer' => \App\Models\JobOffer::class,
+            'checklist_template' => \App\Models\ChecklistTemplate::class,
+            'employee_checklist' => \App\Models\EmployeeChecklist::class,
+            'resignation' => \App\Models\Resignation::class,
+            'final_settlement' => \App\Models\FinalSettlement::class,
+            'review_cycle' => \App\Models\ReviewCycle::class,
+            'review_feedback' => \App\Models\ReviewFeedback::class,
+            'improvement_plan' => \App\Models\ImprovementPlan::class,
+            'performance_review' => \App\Models\PerformanceReview::class,
+            'goal' => \App\Models\Goal::class,
+            'project' => \App\Models\Project::class,
+            'task' => \App\Models\Task::class,
+            'timesheet' => \App\Models\Timesheet::class,
+            'course' => \App\Models\Course::class,
+            'course_assignment' => \App\Models\CourseAssignment::class,
+            'training_session' => \App\Models\TrainingSession::class,
+            'asset' => \App\Models\Asset::class,
+            'asset_assignment' => \App\Models\AssetAssignment::class,
+            'document' => \App\Models\Document::class,
+            'ticket' => \App\Models\Ticket::class,
+            'ticket_category' => \App\Models\TicketCategory::class,
+            'announcement' => \App\Models\Announcement::class,
+            'suggestion' => \App\Models\Suggestion::class,
+            'survey' => \App\Models\Survey::class,
+            'grievance' => \App\Models\Grievance::class,
+            'disciplinary_case' => \App\Models\DisciplinaryCase::class,
+            'travel_request' => \App\Models\TravelRequest::class,
+            'visitor' => \App\Models\Visitor::class,
+            'compliance_item' => \App\Models\ComplianceItem::class,
+            'succession_plan' => \App\Models\SuccessionPlan::class,
+            'headcount_plan' => \App\Models\HeadcountPlan::class,
+            'custom_field' => \App\Models\CustomField::class,
+            'workflow' => \App\Models\Workflow::class,
+            'workflow_instance' => \App\Models\WorkflowInstance::class,
+            'form' => \App\Models\Form::class,
+            'form_submission' => \App\Models\FormSubmission::class,
+            'letter_template' => \App\Models\LetterTemplate::class,
+            'hr_letter' => \App\Models\HrLetter::class,
+            'saved_report' => \App\Models\SavedReport::class,
+            'payroll_rule_pack' => \App\Models\PayrollRulePack::class,
+            'prejoin_document' => \App\Models\PrejoinDocument::class,
+            'approval_delegation' => \App\Models\ApprovalDelegation::class,
+            'webhook' => \App\Models\Webhook::class,
+            'push_device' => \App\Models\PushDevice::class,
+            'attendance_site' => \App\Models\AttendanceSite::class,
+            'attendance_import' => \App\Models\AttendanceImport::class,
+            'legal_entity' => \App\Models\LegalEntity::class,
+            'business_unit' => \App\Models\BusinessUnit::class,
+            'employee_education' => \App\Models\EmployeeEducation::class,
+            'employee_experience' => \App\Models\EmployeeExperience::class,
+        ];
+    }
+}

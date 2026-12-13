@@ -1,0 +1,32 @@
+<?php
+
+return [
+    'title' => 'Support access',
+    'platform_help' => 'Request time-limited, read-only access. A company administrator must approve it; every view is logged. There is no impersonation.',
+    'tenant_help' => 'Your platform provider may request temporary, read-only access to help with support. Nothing happens unless you approve, and you can revoke access at any time.',
+    'reason' => 'Reason (shared with the client)',
+    'duration' => 'Duration',
+    'minutes' => ':count minutes',
+    'request' => 'Request access',
+    'open_view' => 'Open read-only support view',
+    'active_until' => 'Access active until :time',
+    'revoke' => 'End access',
+    'approve' => 'Approve',
+    'deny' => 'Deny',
+    'requested_by' => 'Requested by',
+    'requested' => 'Access requested. The client’s administrators must approve it.',
+    'approved' => 'Support access approved.',
+    'denied' => 'Support access denied.',
+    'revoked' => 'Support access ended.',
+    'none' => 'No support access requests.',
+    'statuses' => ['pending' => 'Awaiting approval', 'approved' => 'Active', 'denied' => 'Denied', 'revoked' => 'Revoked', 'expired' => 'Expired'],
+    'view_title' => 'Support view: :company',
+    'view_banner' => 'Read-only support view. Access expires :time. Every page you open here is recorded in the client’s audit log.',
+    'errors' => [
+        'duration' => 'Choose a duration between :min and :max minutes.',
+        'open_request' => 'You already have an open or active request for this workspace.',
+        'not_pending' => 'This request has already been decided.',
+        'not_revocable' => 'This request can no longer be revoked.',
+        'no_grant' => 'You do not have active, approved support access to this workspace.',
+    ],
+];
