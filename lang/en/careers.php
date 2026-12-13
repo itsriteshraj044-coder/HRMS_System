@@ -1,0 +1,25 @@
+<?php
+
+return [
+    'title' => 'Careers',
+    'heading' => 'Join :company',
+    'intro' => 'Open positions',
+    'none' => 'There are no open positions right now. Please check back later.',
+    'apply' => 'Apply for this job',
+    'back' => 'All open positions',
+    'salary' => 'Salary',
+    'closes' => 'Applications close on :date',
+    'consent' => 'I agree that :company may store and process my application data for recruitment purposes.',
+    'submit' => 'Submit application',
+    'thanks' => 'Thank you — your application has been received.',
+    'cover_letter' => 'Cover letter (optional)',
+    'current_company' => 'Current company (optional)',
+    'linkedin' => 'LinkedIn profile URL (optional)',
+    'offer_title' => 'Your job offer',
+    'offer_invalid' => 'This offer link is invalid, already used or no longer available.',
+    'offer_for' => 'Offer for :job',
+    'accept' => 'Accept offer',
+    'decline' => 'Decline',
+    'offer_accepted' => 'Thank you for accepting the offer. The HR team will be in touch.',
+    'offer_declined' => 'You have declined the offer.',
+];

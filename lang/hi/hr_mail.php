@@ -1,0 +1,40 @@
+<?php
+
+return [
+    'review' => 'समीक्षा करें',
+    'view' => 'देखें',
+    'approved' => 'स्वीकृत',
+    'rejected' => 'अस्वीकृत',
+    'types' => [
+        'leave' => 'छुट्टी अनुरोध',
+        'regularization' => 'उपस्थिति सुधार',
+        'expense' => 'व्यय दावा',
+        'reimbursement' => 'प्रतिपूर्ति',
+        'loan' => 'ऋण अनुरोध',
+        'travel' => 'यात्रा अनुरोध',
+        'timesheet' => 'टाइमशीट',
+        'resignation' => 'इस्तीफ़ा',
+        'ticket' => 'हेल्पडेस्क टिकट',
+        'interview' => 'साक्षात्कार',
+        'review' => 'प्रदर्शन समीक्षा',
+        'workflow' => 'स्वीकृति अनुरोध',
+    ],
+    'submitted' => [
+        'leave' => ['subject' => ':name से छुट्टी अनुरोध', 'line' => ':name ने :summary का अनुरोध किया है।'],
+        'regularization' => ['subject' => ':name से उपस्थिति सुधार', 'line' => ':name ने :summary की उपस्थिति सुधारने का अनुरोध किया है।'],
+        'expense' => ['subject' => ':name से व्यय दावा', 'line' => ':name ने व्यय दावा जमा किया है: :summary।'],
+        'reimbursement' => ['subject' => ':name के लिए प्रतिपूर्ति', 'line' => ':name के लिए प्रतिपूर्ति तैयार है: :summary।'],
+        'loan' => ['subject' => ':name से ऋण अनुरोध', 'line' => ':name ने ऋण का अनुरोध किया है: :summary।'],
+        'travel' => ['subject' => ':name से यात्रा अनुरोध', 'line' => ':name ने यात्रा का अनुरोध किया है: :summary।'],
+        'timesheet' => ['subject' => ':name से टाइमशीट', 'line' => ':name ने टाइमशीट जमा की है: :summary।'],
+        'resignation' => ['subject' => ':name का इस्तीफ़ा', 'line' => ':name ने इस्तीफ़ा जमा किया है: :summary।'],
+        'ticket' => ['subject' => ':name से नया टिकट', 'line' => ':name ने टिकट दर्ज किया है: :summary।'],
+        'review' => ['subject' => ':name से स्व-समीक्षा', 'line' => ':name ने :summary के लिए स्व-समीक्षा जमा की है। अब आपकी प्रबंधक समीक्षा बाकी है।'],
+        'workflow' => ['subject' => 'स्वीकृति आवश्यक: :summary', 'line' => ':name को आपकी स्वीकृति चाहिए: :summary।'],
+    ],
+    'decided' => [
+        'subject' => ':type :outcome',
+        'line' => 'आपका :type (:summary) :outcome किया गया।',
+        'note' => 'टिप्पणी: :note',
+    ],
+];

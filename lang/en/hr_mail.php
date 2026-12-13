@@ -1,0 +1,40 @@
+<?php
+
+return [
+    'review' => 'Review',
+    'view' => 'View',
+    'approved' => 'approved',
+    'rejected' => 'rejected',
+    'types' => [
+        'leave' => 'Leave request',
+        'regularization' => 'Attendance correction',
+        'expense' => 'Expense claim',
+        'reimbursement' => 'Reimbursement',
+        'loan' => 'Loan request',
+        'travel' => 'Travel request',
+        'timesheet' => 'Timesheet',
+        'resignation' => 'Resignation',
+        'ticket' => 'Helpdesk ticket',
+        'interview' => 'Interview',
+        'review' => 'Performance review',
+        'workflow' => 'Approval request',
+    ],
+    'submitted' => [
+        'leave' => ['subject' => 'Leave request from :name', 'line' => ':name requested :summary.'],
+        'regularization' => ['subject' => 'Attendance correction from :name', 'line' => ':name asked to correct attendance for :summary.'],
+        'expense' => ['subject' => 'Expense claim from :name', 'line' => ':name submitted an expense claim: :summary.'],
+        'reimbursement' => ['subject' => 'Reimbursement for :name', 'line' => 'A reimbursement for :name is ready: :summary.'],
+        'loan' => ['subject' => 'Loan request from :name', 'line' => ':name requested a loan: :summary.'],
+        'travel' => ['subject' => 'Travel request from :name', 'line' => ':name requested travel: :summary.'],
+        'timesheet' => ['subject' => 'Timesheet from :name', 'line' => ':name submitted a timesheet: :summary.'],
+        'resignation' => ['subject' => 'Resignation from :name', 'line' => ':name submitted a resignation: :summary.'],
+        'ticket' => ['subject' => 'New ticket from :name', 'line' => ':name raised a ticket: :summary.'],
+        'review' => ['subject' => 'Self-review from :name', 'line' => ':name submitted a self-review for :summary. Your manager review is due.'],
+        'workflow' => ['subject' => 'Approval needed: :summary', 'line' => ':name needs your approval: :summary.'],
+    ],
+    'decided' => [
+        'subject' => ':type :outcome',
+        'line' => 'Your :type (:summary) was :outcome.',
+        'note' => 'Note: :note',
+    ],
+];

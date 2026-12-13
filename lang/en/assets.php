@@ -1,0 +1,38 @@
+<?php
+
+return [
+    'title' => 'Assets',
+    'my_assets' => 'Assets with me',
+    'register' => 'Asset register',
+    'none' => 'No assets.',
+    'new' => 'Add asset',
+    'search' => 'Tag, name or serial',
+    'statuses' => ['available' => 'Available', 'assigned' => 'Assigned', 'maintenance' => 'In maintenance', 'retired' => 'Retired', 'lost' => 'Lost'],
+    'conditions' => ['new' => 'New', 'good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor', 'damaged' => 'Damaged'],
+    'fields' => [
+        'tag' => 'Asset tag', 'name' => 'Name', 'category' => 'Category (e.g. Laptop, Phone)', 'brand' => 'Brand', 'model' => 'Model', 'serial_number' => 'Serial number',
+        'purchased_on' => 'Purchased on', 'warranty_until' => 'Warranty until', 'currency' => 'Currency', 'cost' => 'Cost', 'branch' => 'Location / branch',
+        'status' => 'Status', 'condition' => 'Condition', 'notes' => 'Notes',
+    ],
+    'holder' => 'With',
+    'assign' => 'Assign',
+    'assign_to' => 'Assign to',
+    'assigned_on' => 'Assigned on',
+    'expected_return' => 'Expected return',
+    'return' => 'Record return',
+    'returned_on' => 'Returned on',
+    'condition_in' => 'Condition on return',
+    'history' => 'Assignment history',
+    'confirm_receipt' => 'Confirm I received it',
+    'confirmed' => 'Receipt confirmed',
+    'saved' => 'Asset saved.',
+    'assigned' => 'Asset assigned.',
+    'returned' => 'Return recorded.',
+    'acknowledged' => 'Thanks — receipt confirmed.',
+    'warranty_expired' => 'Warranty expired',
+    'errors' => [
+        'not_available' => 'Only available assets can be assigned.',
+        'not_current' => 'Assets can only be assigned to current employees.',
+        'not_assigned' => 'This asset is not currently assigned.',
+    ],
+];

@@ -1,0 +1,171 @@
+openapi: 3.1.0
+info:
+  title: HRMS REST API
+  version: "1.0"
+  description: >
+    Workspace-scoped API. Authenticate with a personal access token created under
+    Account menu → API tokens. Tokens are bound to one workspace and carry the member's permissions.
+servers:
+  - url: https://{host}/api/v1/t/{tenant}
+    variables:
+      host: { default: hr.example.com }
+      tenant: { default: acme }
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  schemas:
+    Employee:
+      type: object
+      properties:
+        id: { type: string, description: Public ULID }
+        code: { type: string }
+        name: { type: string }
+        first_name: { type: string }
+        last_name: { type: [string, "null"] }
+        work_email: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        status: { type: string }
+        employment_type: { type: string }
+        department: { type: [string, "null"] }
+        designation: { type: [string, "null"] }
+        branch: { type: [string, "null"] }
+        manager: { type: [object, "null"], properties: { id: { type: string }, name: { type: string } } }
+        date_of_joining: { type: [string, "null"], format: date }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+  responses:
+    Unauthorized: { description: Invalid token or inactive membership, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Missing permission, module disabled or read-only token, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Invalid: { description: Validation error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+paths:
+  /me:
+    get:
+      summary: Current user, workspace and linked employee
+      responses: { "200": { description: OK }, "401": { $ref: '#/components/responses/Unauthorized' } }
+  /employees:
+    get:
+      summary: Employees within your record scope
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [current, all] } }
+        - { name: per_page, in: query, schema: { type: integer, maximum: 100 } }
+        - { name: page, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: Paginated list
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Employee' } }, meta: { type: object } } } } }
+        "403": { $ref: '#/components/responses/Forbidden' }
+  /employees/{id}:
+    get:
+      summary: One employee
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK }, "404": { description: Not found or outside scope } }
+  /leave/balances:
+    get: { summary: Leave balances for the current leave year, responses: { "200": { description: OK } } }
+  /leave/requests:
+    get: { summary: Your leave requests, responses: { "200": { description: OK } } }
+    post:
+      summary: Apply for leave (write token)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [leave_type_id, start_date, end_date]
+              properties:
+                leave_type_id: { type: integer }
+                start_date: { type: string, format: date }
+                end_date: { type: string, format: date }
+                start_half: { type: boolean }
+                end_half: { type: boolean }
+                reason: { type: string, maxLength: 1000 }
+      responses: { "201": { description: Created }, "403": { $ref: '#/components/responses/Forbidden' }, "422": { $ref: '#/components/responses/Invalid' } }
+  /attendance/today:
+    get: { summary: Today's attendance record, responses: { "200": { description: OK } } }
+  /attendance/punch:
+    post: { summary: Check in or out (write token), responses: { "200": { description: OK }, "403": { $ref: '#/components/responses/Forbidden' } } }
+  /payslips:
+    get: { summary: Released payslips (minor units), responses: { "200": { description: OK } } }
+  /announcements:
+    get: { summary: Announcements for your audience, responses: { "200": { description: OK } } }
+  /notifications:
+    get: { summary: In-app notifications in this workspace, responses: { "200": { description: OK } } }
+  /notifications/read:
+    post:
+      summary: Mark notifications read (write token)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { ids: { type: array, items: { type: string } } } } } } }
+      responses: { "200": { description: OK } }
+  /approvals:
+    get: { summary: Workflow requests waiting for you, responses: { "200": { description: OK } } }
+  /approvals/{id}:
+    post:
+      summary: Approve or reject (write token)
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [approve, reject] }, comment: { type: string } } } } }
+      responses: { "200": { description: OK }, "422": { $ref: '#/components/responses/Invalid' } }
+  /auth/token:
+    post:
+      summary: Sign in and receive a bearer token (no token required)
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email, password, device_name], properties: { email: { type: string }, password: { type: string }, device_name: { type: string }, otp: { type: string }, access: { type: string, enum: [read, write] } } } } }
+      responses: { "201": { description: Token issued }, "401": { description: Invalid credentials or MFA code required (mfa_required true) }, "429": { description: Too many attempts } }
+    delete: { summary: Revoke the current token, responses: { "200": { description: OK } } }
+  /devices:
+    post:
+      summary: Register a push device token
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, platform], properties: { token: { type: string }, platform: { type: string, enum: [android, ios, web] } } } } } }
+      responses: { "201": { description: Registered } }
+    delete:
+      summary: Remove a push device token
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string } } } } } }
+      responses: { "200": { description: OK } }
+  /expense-categories:
+    get: { summary: Active expense categories, responses: { "200": { description: OK } } }
+  /expenses:
+    get: { summary: Your expense claims, responses: { "200": { description: OK } } }
+    post:
+      summary: Create (and optionally submit) an expense claim (write token)
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [title, currency, items] } }, application/json: { schema: { type: object, required: [title, currency, items], properties: { title: { type: string }, currency: { type: string }, submit: { type: boolean }, items: { type: array, items: { type: object, required: [expense_category_id, spent_on, description, amount], properties: { expense_category_id: { type: integer }, spent_on: { type: string, format: date }, description: { type: string }, amount: { type: string } } } } } } } } }
+      responses: { "201": { description: Created }, "422": { $ref: '#/components/responses/Invalid' } }
+  /timesheet:
+    get:
+      summary: Your timesheet for a week
+      parameters: [{ name: week, in: query, schema: { type: string, format: date } }]
+      responses: { "200": { description: OK } }
+    post:
+      summary: Save or submit a weekly timesheet (write token)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [week], properties: { week: { type: string, format: date }, submit: { type: boolean }, rows: { type: array, items: { type: object, properties: { project_id: { type: integer }, task_id: { type: integer }, description: { type: string }, hours: { type: array, minItems: 7, maxItems: 7, items: { type: string } } } } } } } } } }
+      responses: { "200": { description: OK }, "422": { $ref: '#/components/responses/Invalid' } }
+  /tickets:
+    get: { summary: Your helpdesk tickets, responses: { "200": { description: OK } } }
+    post:
+      summary: Open a helpdesk ticket (write token)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [subject, description], properties: { subject: { type: string }, description: { type: string }, ticket_category_id: { type: integer }, priority: { type: string } } } } } }
+      responses: { "201": { description: Created } }
+  /tickets/{id}/reply:
+    post:
+      summary: Reply to your ticket (write token)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string } } } } } }
+      responses: { "201": { description: Created } }
+  /documents:
+    get: { summary: Documents shared with you, responses: { "200": { description: OK } } }
+    post:
+      summary: Upload a document (documents.manage, write token)
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [title, category, file] } } } }
+      responses: { "201": { description: Created }, "403": { description: Not permitted } }
+  /documents/{id}/acknowledge:
+    post:
+      summary: Acknowledge a document (write token)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK } }

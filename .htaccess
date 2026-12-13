@@ -1,0 +1,25 @@
+# Root of the "deploy" branch. Hostinger hPanel Git checks the whole application out into
+# public_html, so every request is sent into public/ - .env, storage/, vendor/ and .git/ are
+# never served directly.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Let SSL certificate validation (Let's Encrypt) through.
+    RewriteRule ^\.well-known/ - [L]
+
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Without mod_rewrite nothing may be served from the application root.
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>
+
+# Defence in depth: hidden files and the git directory.
+RedirectMatch 404 /\.git
+<FilesMatch "^\.(env|git|htpasswd)">
+    Require all denied
+</FilesMatch>
