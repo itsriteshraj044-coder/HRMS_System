@@ -1,52 +1,53 @@
-# Automatic deployment (GitHub → Hostinger)
+# Automatic deployment (GitHub → Hostinger hPanel Git)
 
-Every push to `main` runs `.github/workflows/deploy.yml`:
+No SSH keys or GitHub secrets are needed.
 
-1. **Tests** — migration safety check (old migrations may never be edited/deleted), Vite build, full PHPUnit suite.
-   If anything fails, nothing is deployed.
-2. **Deploy** (only after tests pass):
-   - production build (`composer install --no-dev`, `npm run build`) on GitHub — no Node needed on the server;
-   - if the site is installed: database backup (`hrms:backup --no-files`) → `artisan down`;
-   - rsync of the application to `DEPLOY_PATH` (outside `public_html`) and of `public/` to `PUBLIC_PATH`
-     (its `index.php` is rewritten to boot the app from `DEPLOY_PATH`);
-   - `migrate --force` (only new migrations), `hrms:catalogue`, config/route/view caches → `artisan up`;
-   - smoke test of `APP_URL`.
+## How it works
 
-Never touched on the server: `.env`, `storage/` (uploads, backups, logs, `installed.json`), `public_html/.well-known`,
-`.user.ini`, `php.ini`.
+1. **Push to `main`** → GitHub Actions (`.github/workflows/deploy.yml`):
+   - **Tests**: migration safety check (migrations that were already pushed may never be edited or deleted), Vite
+     build, full PHPUnit suite. If anything fails, nothing is published.
+   - **Publish**: production build (`composer install --no-dev`, `npm run build`) and commit of the ready-to-run
+     application (including `vendor/` and `public/build/`) to the **`deploy`** branch, with `release.json`
+     (the commit id) and a root `.htaccess` that serves only `public/`.
+2. **Hostinger hPanel Git** pulls the `deploy` branch into `public_html` (webhook → automatic).
+3. **Server cron** (`schedule:run`, every minute) runs `hrms:post-deploy`. When `release.json` changed it takes a
+   database backup, enables maintenance mode, runs only **new** migrations, syncs the catalogue, clears caches and
+   brings the site back up. Result is stored in `storage/app/deployed-release.json`; a failing release is retried at
+   most 3 times (see `storage/logs/laravel.log`), then `php artisan hrms:post-deploy --force` retries it manually.
+
+Never touched by a deploy: `.env`, `storage/` (uploads, backups, logs, `installed.json`) — they are not in git.
 
 ## One-time setup
 
 ### 1. Hostinger
 
-1. hPanel → Websites → add the domain/subdomain for the HRMS (e.g. `hrms.example.com`) and enable SSL.
+1. hPanel → Websites → add the domain/subdomain for the HRMS and enable SSL.
 2. hPanel → Databases → create a MySQL database + user (note the details for the installer).
-3. hPanel → Advanced → SSH Access: enable SSH, note host, port and username; add the deploy **public** key.
-4. Pick the folders, e.g. for a domain `hrms.example.com`:
-   - `DEPLOY_PATH` = `domains/hrms.example.com/hrms_app` (created automatically, must be outside `public_html`)
-   - `PUBLIC_PATH` = `domains/hrms.example.com/public_html`
-5. hPanel → Advanced → Cron Jobs (every minute):
-   `cd /home/<user>/domains/hrms.example.com/hrms_app && php artisan schedule:run >> /dev/null 2>&1`
+3. File Manager → **empty** that site's `public_html` (delete `default.php` etc.) — hPanel Git needs an empty folder.
+4. hPanel → Advanced → **Git**:
+   - Repository: `https://github.com/itsriteshraj044-coder/HRMS_System.git`
+   - Branch: **`deploy`** (not `main`)
+   - Install path: leave empty (= `public_html`)
+   - Create → **Deploy** once.
+5. Same page → **Auto Deployment** → copy the webhook URL. Then either
+   - GitHub → repo → Settings → Webhooks → Add webhook → paste the URL, content type `application/json`,
+     "Just the push event"; **or**
+   - GitHub → repo → Settings → Secrets and variables → Actions → new secret `HOSTINGER_WEBHOOK_URL` with that URL
+     (the workflow calls it right after publishing).
+6. hPanel → Advanced → **Cron Jobs**, every minute (use the PHP path shown by hPanel if `php` is not 8.2+):
+   `cd /home/<user>/domains/<domain>/public_html && php artisan schedule:run >> /dev/null 2>&1`
 
-### 2. GitHub (repo → Settings → Environments → `production`, or Secrets and variables → Actions)
+### 2. First install
 
-| Name | Type | Example |
-|---|---|---|
-| `SSH_PRIVATE_KEY` | secret | private key matching the public key added in hPanel |
-| `SSH_HOST` | variable | `82.25.107.148` |
-| `SSH_PORT` | variable | `65002` |
-| `SSH_USER` | variable | `u123456789` |
-| `SSH_KNOWN_HOSTS` | variable | output of `ssh-keyscan -p 65002 82.25.107.148` |
-| `DEPLOY_PATH` | variable | `domains/hrms.example.com/hrms_app` |
-| `PUBLIC_PATH` | variable | `domains/hrms.example.com/public_html` |
-| `APP_URL` | variable | `https://hrms.example.com` |
-| `PHP_BIN` | variable (optional) | `php` (default) or e.g. `/opt/alt/php83/usr/bin/php` |
+Open `https://<domain>/install` and complete the web installer (creates `.env`, tables and the first Super Admin).
+From then on every push to `main` is live within a few minutes.
 
-Until these are set, the deploy job is skipped with a warning (tests still run).
+## Re-deploy / check
 
-### 3. First install
+- GitHub → Actions → "Test & publish deploy branch" → Run workflow.
+- hPanel → Git → Deploy (pulls the `deploy` branch again).
+- Super Admin → System & backups, or `php artisan hrms:doctor`.
 
-After the first successful deploy open `APP_URL/install` and complete the web installer (it creates `.env`,
-tables and the first Super Admin). From then on every push migrates and refreshes caches automatically.
-
-Re-run a deploy manually: GitHub → Actions → "Test & deploy to Hostinger" → Run workflow.
+Note: the repository uses SHA-256 git objects. If hPanel Git cannot clone it, publish the `deploy` branch to a
+separate (SHA-1) repository instead — only the "Commit to the deploy branch" step needs a different URL.

@@ -118,6 +118,19 @@ Artisan::command('hrms:backup {--no-files : Database only} {--prune : Also delet
     }
 })->purpose('Back up the database (pure PHP dump) and private files to storage/app/backups');
 
+Artisan::command('hrms:post-deploy {--force : Re-apply the current release even if it was already applied}', function (\App\Services\System\ReleaseUpdater $updater) {
+    $result = $updater->run((bool) $this->option('force'));
+    $line = $result['status'].(isset($result['release']) ? ' '.$result['release'] : '').(isset($result['message']) ? ': '.$result['message'] : '');
+    if ($result['status'] === 'failed') {
+        $this->error($line);
+
+        return 1;
+    }
+    $this->info($line);
+
+    return 0;
+})->purpose('Apply a newly deployed release once: backup, new migrations, catalogue sync, cache clear (runs every minute)');
+
 Artisan::command('hrms:backup-key {--show : Only print, do not write .env}', function () {
     $key = \App\Services\System\BackupCrypto::generateKey();
     $this->line($key);
@@ -223,6 +236,8 @@ Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3 --backof
     ->everyMinute()
     ->withoutOverlapping(5)
     ->runInBackground();
+// Finishes Git (hPanel) deployments: no-op unless release.json changed.
+Schedule::command('hrms:post-deploy')->everyMinute()->withoutOverlapping(30);
 Schedule::command('auth:clear-resets')->everyFifteenMinutes();
 Schedule::command('hrms:billing-run')->dailyAt('02:00')->withoutOverlapping(30);
 Schedule::command('hrms:attendance-close')->hourlyAt(15)->withoutOverlapping(30);
