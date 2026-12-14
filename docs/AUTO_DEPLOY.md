@@ -12,7 +12,7 @@ Works on **every** Hostinger plan: it needs no hPanel Git and no SSH. Only FTP a
      (the commit id).
    - **FTP upload**: incremental sync into `public_html`. Only changed files are sent (the first upload is the full
      application and takes longer, roughly 10–20 minutes). The sync state is kept on the server in
-     `.ftp-deploy-sync-state.json` (not reachable from the web). `release.json` is uploaded **last**.
+     `.deploy-manifest` (not reachable from the web). `release.json` is uploaded **last**.
 2. **Server cron** (`schedule:run`, every minute) runs `hrms:post-deploy`. When `release.json` changed it takes a
    database backup, enables maintenance mode, runs only **new** migrations, syncs the catalogue, clears caches and
    brings the site back up. Result is stored in `storage/app/deployed-release.json`; a failing release is retried at
@@ -55,6 +55,6 @@ tables and the first Super Admin). From then on every push to `main` is live wit
 ## Re-deploy / check
 
 - GitHub → Actions → "Test & deploy to Hostinger (FTP)" → Run workflow.
-- Full re-upload (e.g. files were changed by hand on the server): delete `.ftp-deploy-sync-state.json` in
+- Full re-upload (e.g. files were changed by hand on the server): delete `.deploy-manifest` in
   `public_html` with the File Manager, then run the workflow again.
 - Super Admin → System & backups, or `php artisan hrms:doctor`.
