@@ -37,6 +37,8 @@ class AppServiceProvider extends ServiceProvider
         if (! $this->app->runningInConsole() && ! \App\Support\Install\Installer::isInstalled()) {
             \App\Support\Install\Installer::bootstrapForInstall();
         }
+        // MySQL/MariaDB-safe (<= 64 character) automatic index and foreign key names.
+        $this->app->bind(\Illuminate\Database\Schema\Blueprint::class, \App\Support\Database\Blueprint::class);
         // Scoped: reset between requests and between queued jobs.
         $this->app->scoped(TenantContext::class);
         $this->app->scoped(TenantResolver::class);
