@@ -1,0 +1,77 @@
+name: Database compatibility (MySQL / MariaDB)
+
+# Production (Hostinger) runs MySQL/MariaDB while the main test job uses SQLite.
+# This runs the real installer path (migrate + seed) and the full test suite on both servers.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  db:
+    name: ${{ matrix.db.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db:
+          - { name: 'MariaDB 11.4', image: 'mariadb:11.4', driver: mariadb }
+          - { name: 'MariaDB 10.11', image: 'mariadb:10.11', driver: mariadb }
+          - { name: 'MySQL 8.0', image: 'mysql:8.0', driver: mysql }
+    services:
+      database:
+        image: ${{ matrix.db.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: hrms
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: hrms
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized || mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      DB_CONNECTION: ${{ matrix.db.driver }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: hrms
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    steps:
+      - name: Checkout (repository uses SHA-256 objects; actions/checkout supports only SHA-1)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            clone --quiet --no-tags --single-branch --branch main "https://github.com/${{ github.repository }}.git" .
+          git checkout --quiet --detach "${{ github.sha }}"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring, openssl, bcmath, fileinfo, gd, dom, xml, zip, curl, intl, sodium
+          tools: composer:v2
+          coverage: none
+
+      - name: Install dependencies and build assets
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          npm ci --no-audit --no-fund
+          npm run build
+          cp .env.example .env
+          php artisan key:generate --force
+
+      - name: Installer path - migrate + seed (what /install runs)
+        run: |
+          php artisan migrate --force -vvv
+          php artisan db:seed --force
+          php artisan migrate:status | tail -5
+
+      - name: Fresh database for the test suite
+        run: php artisan db:wipe --force
+
+      - name: PHPUnit on ${{ matrix.db.name }}
+        run: vendor/bin/phpunit
