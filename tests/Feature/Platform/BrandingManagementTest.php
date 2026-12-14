@@ -42,7 +42,7 @@ class BrandingManagementTest extends TestCase
         $b = $this->branding($tenant);
         $this->assertSame('#AA3300', $b->primary_color);
         $this->assertSame('Hello alert(1)Acme', $b->login_heading);
-        $this->assertSame(['employee' => 'Associate', 'branch' => 'Store'], $b->terminology);
+        $this->assertEquals(['employee' => 'Associate', 'branch' => 'Store'], $b->terminology); // JSON key order is not kept by MySQL
         $this->assertSame(['attendance' => 'Time & Presence'], $b->module_labels);
         $this->assertFalse($b->show_powered_by);
         $this->assertSame(['login_heading', 'primary_color'], $b->tenant_editable_fields);

@@ -41,7 +41,7 @@ class SystemTest extends TestCase
         $this->assertMatchesRegularExpression('/^hrms-db-\d{8}-\d{6}\.sql\.gz$/', $name);
         $sql = gzdecode(file_get_contents($svc->path($name)));
         $this->assertStringContainsString('CREATE TABLE', $sql);
-        $this->assertStringContainsString('INSERT INTO "modules"', $sql, 'Catalogue rows are dumped');
+        $this->assertMatchesRegularExpression('/INSERT INTO [`"]modules[`"]/', $sql, 'Catalogue rows are dumped');
         $this->assertFileExists($this->tmp.'/backups/.htaccess');
 
         $files = $svc->backupFiles();

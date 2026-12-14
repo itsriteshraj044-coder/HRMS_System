@@ -16,6 +16,9 @@ class DatabaseIdentifierTest extends TestCase
 
     public function test_no_index_name_exceeds_the_mysql_limit(): void
     {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('MySQL/MariaDB enforce the limit themselves (migrations would already have failed).');
+        }
         $long = collect(DB::select("select name from sqlite_master where type = 'index' and name not like 'sqlite_%'"))
             ->pluck('name')
             ->filter(fn (string $name) => strlen($name) > Blueprint::MAX_IDENTIFIER)

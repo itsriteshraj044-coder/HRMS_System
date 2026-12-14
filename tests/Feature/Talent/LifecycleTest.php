@@ -144,7 +144,7 @@ class LifecycleTest extends TestCase
             'would_rejoin' => '1', 'ratings' => ['manager' => 4, 'growth' => 2, 'culture' => ''], 'feedback' => 'Good team'])->assertSessionHasNoErrors();
         $ei = $this->asTenant($tenant, fn () => ExitInterview::firstOrFail());
         $this->assertTrue($ei->would_rejoin);
-        $this->assertSame(['manager' => 4, 'growth' => 2], $ei->ratings);
+        $this->assertEquals(['manager' => 4, 'growth' => 2], $ei->ratings); // JSON key order is not kept by MySQL
 
         $items = [['label' => 'Final salary', 'type' => 'earning', 'amount' => '45000'], ['label' => 'Loan recovery', 'type' => 'deduction', 'amount' => '3000']];
         $this->post("/t/acme/lifecycle/exit/{$emp->public_id}/settlement", ['last_working_day' => today()->toDateString(), 'currency' => 'INR', 'items' => [['label' => 'Bad', 'type' => 'bonus', 'amount' => '1']]])
