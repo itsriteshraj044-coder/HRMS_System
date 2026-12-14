@@ -1,5 +1,5 @@
-# Root of the "deploy" branch. Hostinger hPanel Git checks the whole application out into
-# public_html, so every request is sent into public/ - .env, storage/, vendor/ and .git/ are
+# Application root in public_html (uploaded by the FTP deploy). The whole application lives in
+# public_html, so every request is sent into public/ - .env, storage/ and vendor/ are
 # never served directly.
 Options -Indexes
 

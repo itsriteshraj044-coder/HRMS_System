@@ -11,7 +11,7 @@ return [
 
     // Installation: HRMS_INSTALLED=true skips the web installer (e.g. when installed over SSH).
     'installed' => env('HRMS_INSTALLED'),
-    // Git/file deployments (hPanel Git): release.json is written by the build; the scheduler applies
+    // File deployments (FTP upload): release.json is written by the build; the scheduler applies
     // a new release once (backup -> migrate -> catalogue -> clear caches). See docs/AUTO_DEPLOY.md.
     'deploy' => [
         'release_file' => base_path('release.json'),

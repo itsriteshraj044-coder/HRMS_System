@@ -1,7 +1,7 @@
-name: Test & publish deploy branch (Hostinger hPanel Git)
+name: Test & deploy to Hostinger (FTP)
 
-# Every push to main: tests -> production build (composer --no-dev + Vite) -> commit the ready-to-run
-# application to the "deploy" branch. Hostinger hPanel Git pulls that branch (webhook) into public_html,
+# Every push to main: tests -> production build (composer --no-dev + Vite) -> FTP upload of the ready-to-run
+# application into public_html (works on every Hostinger plan, no hPanel Git or SSH needed),
 # and the server's cron (schedule:run -> hrms:post-deploy) applies the release: database backup,
 # new migrations only, catalogue sync, cache clear. Setup guide: docs/AUTO_DEPLOY.md
 on:
@@ -11,14 +11,11 @@ on:
 
 # Never publish two builds at the same time; a newer push waits for the running one.
 concurrency:
-  group: deploy-branch
+  group: deploy-ftp
   cancel-in-progress: false
 
 permissions:
-  contents: write
-
-env:
-  DEPLOY_BRANCH: deploy
+  contents: read
 
 jobs:
   test:
@@ -77,7 +74,7 @@ jobs:
         run: vendor/bin/phpunit
 
   publish:
-    name: Build & publish deploy branch
+    name: Build & upload via FTP
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -121,37 +118,48 @@ jobs:
             --exclude='/.phpunit.result.cache' --exclude='/.phpunit.cache/' \
             src/ release/
           cp src/deploy/root.htaccess release/.htaccess
-          # Server-side state must never be tracked, or Hostinger's git pull would overwrite/conflict with it.
-          printf '%s\n' '/.env' '/.env.backup' '/public/hot' '/public/storage' '/storage/*.key' '/bootstrap/cache/*.php' > release/.gitignore
           printf '{"release":"%s","built_at":"%s"}\n' "${{ github.sha }}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > release/release.json
           du -sh release
 
-      - name: Commit to the deploy branch
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
-          url="https://github.com/${{ github.repository }}.git"
-          if git -c http.https://github.com/.extraheader="$auth" ls-remote --exit-code --heads "$url" "$DEPLOY_BRANCH" > /dev/null; then
-            git -c http.https://github.com/.extraheader="$auth" clone --quiet --depth 1 --branch "$DEPLOY_BRANCH" "$url" out
-          else
-            git init --quiet --object-format=sha256 -b "$DEPLOY_BRANCH" out
-            git -C out remote add origin "$url"
-          fi
-          rsync -a --delete --exclude='/.git/' release/ out/
-          cd out
-          git config user.name "${{ github.actor }}"
-          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
-          git add -A -f
-          if git diff --cached --quiet; then echo "Nothing changed"; exit 0; fi
-          git commit --quiet -m "Release ${GITHUB_SHA:0:12}: $(git -C ../src log -1 --format=%s)"
-          git -c http.https://github.com/.extraheader="$auth" push --quiet origin "HEAD:$DEPLOY_BRANCH"
-          git log -1 --format='Published %h to the deploy branch'
+      # Incremental FTP sync: only changed files are uploaded; files deleted from the release are removed.
+      # The server state (.env, storage/ uploads/logs/backups, bootstrap cache) is never in release/,
+      # so it is never touched. release.json is held back and uploaded LAST, so the server cron only
+      # starts hrms:post-deploy (backup, migrations, cache clear) once every file is in place.
+      - name: Upload to Hostinger (FTP)
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          port: 21
+          local-dir: ./release/
+          server-dir: ${{ vars.FTP_SERVER_DIR || './' }}
+          log-level: minimal
+          timeout: 120000
+          exclude: |
+            release.json
+            .env
+            .env.*
+            storage/logs/*.log
+            storage/framework/sessions/**
+            storage/framework/cache/data/**
+            storage/framework/views/*.php
+            storage/app/**
+            bootstrap/cache/*.php
 
-      # Optional: trigger Hostinger directly (otherwise the GitHub webhook does it).
-      - name: Notify Hostinger
+      - name: Publish release marker (triggers hrms:post-deploy on the server)
         env:
-          HOSTINGER_WEBHOOK_URL: ${{ secrets.HOSTINGER_WEBHOOK_URL }}
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_PROTOCOL: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          FTP_SERVER_DIR: ${{ vars.FTP_SERVER_DIR || './' }}
         run: |
-          if [ -z "$HOSTINGER_WEBHOOK_URL" ]; then echo "HOSTINGER_WEBHOOK_URL not set - relying on the repository webhook"; exit 0; fi
-          curl -sS -X POST --max-time 60 -o /dev/null -w 'Hostinger webhook -> HTTP %{http_code}\n' "$HOSTINGER_WEBHOOK_URL" || echo "::warning::Hostinger webhook call failed"
+          dir="${FTP_SERVER_DIR#./}"; dir="${dir#/}"
+          tls=""; [ "$FTP_PROTOCOL" = "ftps" ] && tls="--ssl-reqd"
+          esc() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }   # curl config quoting
+          printf 'user = "%s:%s"\n' "$(esc "$FTP_USERNAME")" "$(esc "$FTP_PASSWORD")" > "$RUNNER_TEMP/ftp.cfg"
+          curl -sS $tls --ftp-create-dirs -K "$RUNNER_TEMP/ftp.cfg" -T release/release.json "ftp://$FTP_SERVER/${dir}release.json"
+          rm -f "$RUNNER_TEMP/ftp.cfg"
+          echo "Uploaded release.json - the server cron applies the release within a minute"
