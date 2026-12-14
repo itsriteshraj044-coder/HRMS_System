@@ -166,6 +166,14 @@ class SystemTest extends TestCase
         EnvWriter::set($path, ['bad key' => 'x']);
     }
 
+    public function test_installer_is_reachable_on_any_host_before_installation(): void
+    {
+        config(['hrms.installed' => false, 'hrms.install.assume_requirements' => true]);
+        // A hosting domain that is not (yet) a central domain must still reach the installer (not 404 / DB lookup).
+        $this->get('http://new-site.hostingersite.test/')->assertRedirect('/install');
+        $this->get('http://new-site.hostingersite.test/install')->assertOk()->assertSee(__('install.requirements'));
+    }
+
     public function test_web_installer_flow_and_lock(): void
     {
         config(['hrms.installed' => false, 'hrms.install.assume_requirements' => true]);

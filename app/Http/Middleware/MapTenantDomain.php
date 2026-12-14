@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\Tenancy\TenantResolver;
+use App\Support\Install\Installer;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,6 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  *   so one route table serves path, subdomain and custom-domain access.
  * - Any other host is rejected with 404 (prevents Host-header spoofing from
  *   reaching tenant or platform routes).
+ * - Before installation there is no database and no central domain yet, so
+ *   every host passes through to the web installer.
  */
 class MapTenantDomain
 {
@@ -23,6 +26,10 @@ class MapTenantDomain
 
     public function handle(Request $request, Closure $next): Response
     {
+        if (! Installer::isInstalled()) {
+            return $next($request);
+        }
+
         $host = $request->getHost();
 
         if ($this->resolver->isCentralHost($host)) {

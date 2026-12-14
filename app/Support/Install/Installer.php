@@ -50,14 +50,21 @@ final class Installer
         $env = self::envPath();
         if (! is_file($env) && is_file(base_path('.env.example'))) {
             $key = 'base64:'.base64_encode(random_bytes(32));
-            $content = preg_replace('/^APP_KEY=.*$/m', 'APP_KEY='.$key, (string) file_get_contents(base_path('.env.example')));
+            $content = (string) file_get_contents(base_path('.env.example'));
+            // A live server must never start in debug/local mode, not even before installation.
+            $content = preg_replace(
+                ['/^APP_KEY=.*$/m', '/^APP_ENV=.*$/m', '/^APP_DEBUG=.*$/m'],
+                ['APP_KEY='.$key, 'APP_ENV=production', 'APP_DEBUG=false'],
+                $content
+            );
             @file_put_contents($env, $content);
             config(['app.key' => $key]);
         }
         if (! config('app.key')) {
             config(['app.key' => 'base64:'.base64_encode(random_bytes(32))]);
         }
-        config(['session.driver' => 'file', 'cache.default' => 'file', 'queue.default' => 'sync']);
+        // Errors during installation are logged (storage/logs) instead of exposing paths and settings publicly.
+        config(['app.debug' => false, 'session.driver' => 'file', 'cache.default' => 'file', 'queue.default' => 'sync']);
     }
 
     /** @return list<array{label:string, ok:bool, detail:string}> */
