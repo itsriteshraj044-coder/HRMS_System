@@ -70,9 +70,9 @@ return [
     'joining_date' => 'Joining date',
     'expires_on' => 'Offer valid until',
     'terms' => 'Terms',
-    'send_now' => 'Email the offer to the candidate now',
+    'send_now' => 'Mark as sent and create the candidate link now',
     'offer_saved' => 'Offer saved.',
-    'offer_send' => 'Offer sent to the candidate.',
+    'offer_send' => 'Offer marked as sent. Share the link below with the candidate.',
     'offer_withdraw' => 'Offer withdrawn.',
     'send_offer' => 'Send',
     'withdraw_offer' => 'Withdraw',
@@ -101,11 +101,6 @@ return [
     'requisition_decided' => 'Requisition updated.',
     'mail' => [
         'interview_subject' => 'Interview: :candidate for :job',
-        'interview_line' => 'You are on the panel to interview :candidate for :job on :at.',
-        'offer_subject' => 'Your offer from :company — :job',
-        'offer_line' => ':company is pleased to offer you the position of :job. Review the offer and respond using the secure link below.',
-        'offer_action' => 'Review offer',
-        'offer_expiry' => 'The offer is valid until :date.',
     ],
     'errors' => [
         'closed' => 'This job is no longer accepting applications.',

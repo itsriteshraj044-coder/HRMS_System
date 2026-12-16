@@ -92,9 +92,9 @@ class PrejoinController extends Controller
 
     public function resend(JobOffer $offer): RedirectResponse
     {
-        $this->prejoin->invite($offer);
+        $link = $this->prejoin->invite($offer);
 
-        return back()->with('status', __('prejoin.invited'));
+        return back()->with('status', __('prejoin.invited'))->with('share_link', $link);
     }
 
     public function download(int $id): Response

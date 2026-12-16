@@ -6,8 +6,6 @@ use App\Contracts\SecuredAccount;
 use App\Models\LoginEvent;
 use App\Models\TenantMembership;
 use App\Models\User;
-use App\Notifications\AccountLockedNotification;
-use App\Notifications\NewSignInNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,18 +15,15 @@ use Illuminate\Support\Str;
 
 /**
  * Password sign-in with rate limiting, progressive account lockout, tenant
- * membership checks, MFA hand-off and sign-in history.
+ * membership checks and sign-in history.
  *
  * All failure modes return the same generic result to the client so the
  * response never reveals whether an account or membership exists.
  */
 class LoginService
 {
-    public const PENDING_KEY = 'hrms.mfa_pending';
-
     public function __construct(
         private readonly LoginEventRecorder $events,
-        private readonly MfaManager $mfa,
     ) {}
 
     public function maxAttempts(): int
@@ -93,12 +88,11 @@ class LoginService
 
     /**
      * Stateless sign-in for API clients (mobile apps): same throttling,
-     * lockout, membership and MFA rules as the web, but no session. When the
-     * account has MFA, the TOTP / recovery code must come in the same call.
+     * lockout and membership rules as the web, but no session.
      *
      * @return array{0: LoginResult, 1: (SecuredAccount&Model)|null}
      */
-    public function attemptStateless(AuthArea $area, string $email, #[\SensitiveParameter] string $password, #[\SensitiveParameter] ?string $otp, Request $request): array
+    public function attemptStateless(AuthArea $area, string $email, #[\SensitiveParameter] string $password, Request $request): array
     {
         $email = Str::lower(trim($email));
         $throttleKey = $this->throttleKey($area, $email, $request);
@@ -128,18 +122,6 @@ class LoginService
 
             return [LoginResult::Failed, null];
         }
-        if ($account->hasMfaEnabled()) {
-            if ($otp === null || $otp === '') {
-                return [LoginResult::MfaRequired, null];
-            }
-            if ($this->mfa->verifyChallenge($account, $otp) === null) {
-                $this->registerFailure($area, $account, $request);
-                $this->events->record(LoginEvent::MFA_FAILED, $area, $account, request: $request, metadata: ['via' => 'api']);
-                RateLimiter::hit($throttleKey, $this->lockMinutes() * 60);
-
-                return [LoginResult::Failed, null];
-            }
-        }
         RateLimiter::clear($throttleKey);
         $account->forceFill(['failed_login_attempts' => 0, 'locked_until' => null])->save();
         $this->events->record(LoginEvent::LOGIN_SUCCEEDED, $area, $account, request: $request, metadata: ['via' => 'api']);
@@ -147,77 +129,9 @@ class LoginService
         return [LoginResult::Success, $account];
     }
 
-    /**
-     * After a successful first factor: either hand off to the MFA challenge
-     * or complete sign-in.
-     */
+    /** After the password check: sign the account in. */
     public function startSession(AuthArea $area, SecuredAccount&Model $account, Request $request): LoginResult
     {
-        if ($account->hasMfaEnabled()) {
-            $request->session()->put(self::PENDING_KEY, [
-                'area' => $area->name,
-                'tenant_id' => $area->tenant?->getKey(),
-                'account_id' => $account->getKey(),
-                'expires_at' => now()->addMinutes(10)->timestamp,
-                'attempts' => 0,
-            ]);
-
-            return LoginResult::MfaRequired;
-        }
-
-        $this->completeLogin($area, $account, $request);
-
-        return LoginResult::Success;
-    }
-
-    /** Account awaiting an MFA challenge in this session for this area, if any. */
-    public function pendingAccount(AuthArea $area, Request $request): (SecuredAccount&Model)|null
-    {
-        $pending = $request->session()->get(self::PENDING_KEY);
-        if (! is_array($pending)
-            || $pending['area'] !== $area->name
-            || $pending['tenant_id'] !== $area->tenant?->getKey()
-            || $pending['expires_at'] < now()->timestamp) {
-            return null;
-        }
-
-        return $area->accountModel()::query()->find($pending['account_id']);
-    }
-
-    /** Verify the second factor for the pending sign-in. */
-    public function completeMfa(AuthArea $area, string $code, Request $request): LoginResult
-    {
-        $account = $this->pendingAccount($area, $request);
-        if ($account === null) {
-            return LoginResult::Failed;
-        }
-
-        if ($account->isLocked() || ! $account->is_active || ! $this->hasAreaAccess($area, $account)) {
-            $request->session()->forget(self::PENDING_KEY);
-
-            return LoginResult::Throttled;
-        }
-
-        $method = $this->mfa->verifyChallenge($account, $code);
-        if ($method === null) {
-            $this->events->record(LoginEvent::MFA_FAILED, $area, $account, request: $request);
-            $pending = $request->session()->get(self::PENDING_KEY);
-            $pending['attempts']++;
-            $this->registerFailure($area, $account, $request);
-
-            if ($pending['attempts'] >= $this->maxAttempts() || $account->isLocked()) {
-                $request->session()->forget(self::PENDING_KEY);
-
-                return LoginResult::Throttled;
-            }
-            $request->session()->put(self::PENDING_KEY, $pending);
-
-            return LoginResult::Failed;
-        }
-
-        $request->session()->forget(self::PENDING_KEY);
-        $account->forceFill(['failed_login_attempts' => 0])->save();
-        $this->events->record(LoginEvent::MFA_SUCCEEDED, $area, $account, request: $request, metadata: ['method' => $method]);
         $this->completeLogin($area, $account, $request);
 
         return LoginResult::Success;
@@ -234,12 +148,6 @@ class LoginService
 
         if ($this->events->isNewDevice($area, $account, $request)) {
             $this->events->record(LoginEvent::NEW_DEVICE, $area, $account, request: $request);
-            $account->notify(new NewSignInNotification(
-                $area->tenant?->name ?? config('hrms.product_name'),
-                (string) $request->ip(),
-                mb_substr((string) $request->userAgent(), 0, 200),
-                now(),
-            ));
         }
 
         $this->events->record(LoginEvent::LOGIN_SUCCEEDED, $area, $account, request: $request);
@@ -288,7 +196,6 @@ class LoginService
                 'locked_until' => now()->addMinutes($this->lockMinutes()),
             ])->save();
             $this->events->record(LoginEvent::ACCOUNT_LOCKED, $area, $account, request: $request, metadata: ['minutes' => $this->lockMinutes()]);
-            $account->notify(new AccountLockedNotification($this->lockMinutes(), (string) $request->ip()));
 
             return;
         }

@@ -13,26 +13,20 @@ class TenantDomain extends Model
 
     public const TYPE_CUSTOM = 'custom';
 
-    public const STATUS_PENDING = 'pending';
-
+    /** Added and ready to activate (no DNS ownership check). */
     public const STATUS_VERIFIED = 'verified';
 
     public const STATUS_ACTIVE = 'active';
 
-    public const STATUS_FAILED = 'failed';
-
     public const STATUS_DISABLED = 'disabled';
 
     protected $guarded = ['id'];
-
-    protected $hidden = ['verification_token'];
 
     protected function casts(): array
     {
         return [
             'is_primary' => 'boolean',
             'verified_at' => 'datetime',
-            'last_checked_at' => 'datetime',
         ];
     }
 

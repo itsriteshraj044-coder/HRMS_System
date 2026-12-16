@@ -11,7 +11,6 @@ use App\Models\JobOffer;
 use App\Models\JobOpening;
 use App\Models\User;
 use App\Notifications\Talent\InterviewScheduledNotification;
-use App\Notifications\Talent\OfferLetterNotification;
 use App\Services\Audit\AuditLogger;
 use App\Services\Billing\Entitlements;
 use App\Services\Hr\EmployeeService;
@@ -19,7 +18,6 @@ use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantStorage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -127,7 +125,11 @@ class RecruitmentService
         return $offer;
     }
 
-    /** Email the offer with a single-use response link (SHA-256 of the token is stored). */
+    /**
+     * Mark the offer as sent and issue a single-use response link (only the
+     * SHA-256 of the token is stored). Returns the link for HR to share with
+     * the candidate — nothing is emailed.
+     */
     public function sendOffer(JobOffer $offer, User $user): string
     {
         if (! in_array($offer->status, ['draft', 'sent'], true)) {
@@ -141,14 +143,12 @@ class RecruitmentService
         }
         $this->event($app, 'offer', ['status' => 'sent'], $user);
         $tenant = $this->context->get();
-        Notification::route('mail', $app->candidate->email)->notify(new OfferLetterNotification(
-            $tenant->name, $app->opening->title, route('tenant.careers.offer', ['tenant' => $tenant->slug, 'token' => $raw]), $offer->expires_on,
-        ));
 
-        return $raw;
+        return route('tenant.careers.offer', ['tenant' => $tenant->slug, 'token' => $raw]);
     }
 
-    public function respond(JobOffer $offer, bool $accept): void
+    /** Candidate's answer. On acceptance returns the pre-joining portal link. */
+    public function respond(JobOffer $offer, bool $accept): ?string
     {
         if ($offer->status !== 'sent') {
             throw ValidationException::withMessages(['action' => __('recruitment.errors.offer_state')]);
@@ -160,9 +160,8 @@ class RecruitmentService
         $offer->forceFill(['status' => $accept ? 'accepted' : 'declined', 'responded_at' => now(), 'token_hash' => null])->save();
         $this->event($offer->application, 'offer', ['status' => $offer->status]);
         $this->audit->log('recruitment.offer_'.$offer->status, $offer);
-        if ($accept) {
-            app(PrejoinService::class)->invite($offer);
-        }
+
+        return $accept ? app(PrejoinService::class)->invite($offer) : null;
     }
 
     public function withdrawOffer(JobOffer $offer, User $user): void

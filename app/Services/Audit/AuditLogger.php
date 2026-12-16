@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Auth;
  */
 class AuditLogger
 {
-    private const REDACT = ['password', 'remember_token', 'mfa_secret', 'mfa_recovery_codes', 'token', 'token_hash', 'verification_token', 'bank_account_number', 'api_key', 'secret'];
+    private const REDACT = ['password', 'remember_token', 'token', 'token_hash', 'bank_account_number', 'api_key', 'secret'];
 
     public function __construct(private readonly TenantContext $context) {}
 

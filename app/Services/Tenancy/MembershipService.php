@@ -7,7 +7,6 @@ use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantMembership;
 use App\Models\User;
-use App\Notifications\TenantInvitationNotification;
 use App\Services\Access\TenantAccess;
 use App\Services\Audit\AuditLogger;
 use App\Services\Billing\Entitlements;
@@ -18,7 +17,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Tenant member lifecycle: invite, resend, assign roles, suspend, reactivate.
+ * Tenant member lifecycle: add (with an administrator-set password), reset
+ * password, assign roles, suspend, reactivate.
  *
  * Rules:
  * - Roles must belong to this tenant (guard=tenant). The Owner role is never
@@ -26,11 +26,14 @@ use Illuminate\Validation\ValidationException;
  * - The owner cannot be suspended and their Owner role cannot be removed.
  * - Nobody can suspend themselves.
  * - Suspending signs the person out everywhere.
+ * - Admin-set passwords are temporary: the person must choose their own on
+ *   first sign-in. An administrator can only reset the password of someone
+ *   who belongs to this workspace alone (accounts are shared across
+ *   workspaces), never their own and never the owner's.
  */
 class MembershipService
 {
     public function __construct(
-        private readonly TenantProvisioner $provisioner,
         private readonly AuditLogger $audit,
         private readonly TenantAccess $access,
         private readonly SessionManager $sessions,
@@ -49,8 +52,14 @@ class MembershipService
         return false;
     }
 
-    /** @param list<int> $roleIds */
-    public function invite(Tenant $tenant, string $name, string $email, array $roleIds, ?User $invitedBy = null): TenantMembership
+    /**
+     * Add a person to the workspace with an active membership. A new account
+     * gets the administrator-chosen temporary password; an existing account
+     * (the person already works with another workspace) keeps its password.
+     *
+     * @param  list<int>  $roleIds
+     */
+    public function add(Tenant $tenant, string $name, string $email, array $roleIds, #[\SensitiveParameter] ?string $password = null, ?User $addedBy = null): TenantMembership
     {
         $email = Str::lower(trim($email));
         $roles = $this->resolveAssignableRoles($tenant, $roleIds);
@@ -58,52 +67,80 @@ class MembershipService
             $this->entitlements->assertCanAdd($tenant, 'max_admins');
         }
 
-        [$membership, $user, $raw] = DB::transaction(function () use ($tenant, $name, $email, $roles) {
+        [$membership, $created] = DB::transaction(function () use ($tenant, $name, $email, $roles, $password) {
             $user = User::query()->where('email', $email)->first();
 
             if ($user && $user->membershipFor($tenant)) {
                 throw ValidationException::withMessages(['email' => __('users.errors.already_member')]);
             }
 
+            $created = false;
             if ($user === null) {
+                if ($password === null || $password === '') {
+                    throw ValidationException::withMessages(['password' => __('users.errors.password_required')]);
+                }
                 $user = new User(['name' => $name, 'email' => $email]);
-                $user->password = Str::password(64); // unusable until invitation is accepted
+                $user->password = $password; // temporary: password_changed_at stays empty
                 $user->save();
+                $created = true;
             }
 
             $membership = new TenantMembership([
                 'user_id' => $user->getKey(),
-                'status' => TenantMembership::STATUS_INVITED,
+                'status' => TenantMembership::STATUS_ACTIVE,
                 'is_owner' => false,
                 'invited_at' => now(),
+                'joined_at' => now(),
             ]);
             $membership->tenant_id = $tenant->getKey();
             $membership->save();
             $membership->roles()->sync($roles->pluck('id')->all());
 
-            $raw = $this->provisioner->issueInvitation($tenant, $membership, $email);
-
-            return [$membership, $user, $raw];
+            return [$membership, $created];
         });
 
-        $user->notify(new TenantInvitationNotification($tenant, $raw, $invitedBy?->name));
-        $this->audit->log('membership.invited', $membership, tenant: $tenant, new: [
-            'email' => $email, 'roles' => $roles->pluck('key')->all(),
+        $this->access->flush();
+        $this->audit->log('membership.added', $membership, tenant: $tenant, new: [
+            'email' => $email, 'roles' => $roles->pluck('key')->all(), 'new_account' => $created, 'by' => $addedBy?->email,
         ]);
 
         return $membership;
     }
 
-    public function resendInvitation(Tenant $tenant, TenantMembership $membership, ?User $invitedBy = null): void
+    /** Whether this workspace's administrators may set this member's password. */
+    public function canResetPassword(Tenant $tenant, TenantMembership $membership, User $actor): bool
     {
-        if ($membership->status !== TenantMembership::STATUS_INVITED) {
-            throw ValidationException::withMessages(['membership' => __('users.errors.not_invited')]);
+        return ! $membership->is_owner
+            && $membership->user_id !== $actor->getKey()
+            && ! $membership->user->memberships()->where('tenant_id', '!=', $tenant->getKey())->exists();
+    }
+
+    /** Set a new temporary password, unlock the account and sign it out everywhere. */
+    public function resetPassword(Tenant $tenant, TenantMembership $membership, #[\SensitiveParameter] string $password, User $actor): void
+    {
+        if ($membership->is_owner) {
+            throw ValidationException::withMessages(['membership' => __('users.errors.owner_password')]);
+        }
+        if ($membership->user_id === $actor->getKey()) {
+            throw ValidationException::withMessages(['membership' => __('users.errors.self_password')]);
+        }
+        if (! $this->canResetPassword($tenant, $membership, $actor)) {
+            throw ValidationException::withMessages(['membership' => __('users.errors.shared_account')]);
         }
 
         $user = $membership->user;
-        $raw = $this->provisioner->issueInvitation($tenant, $membership, $user->email);
-        $user->notify(new TenantInvitationNotification($tenant, $raw, $invitedBy?->name));
-        $this->audit->log('membership.invitation_resent', $membership, tenant: $tenant, new: ['email' => $user->email]);
+        $user->forceFill([
+            'password' => $password,
+            'password_changed_at' => null,
+            'failed_login_attempts' => 0,
+            'locked_until' => null,
+        ])->save();
+        if ($membership->status === TenantMembership::STATUS_INVITED) {
+            $membership->forceFill(['status' => TenantMembership::STATUS_ACTIVE, 'joined_at' => now()])->save();
+            $this->access->flush();
+        }
+        $this->sessions->revokeAll($user);
+        $this->audit->log('membership.password_reset', $membership, tenant: $tenant, new: ['email' => $user->email]);
     }
 
     /** @param list<int> $roleIds */

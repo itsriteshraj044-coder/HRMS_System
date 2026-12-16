@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Contracts\SecuredAccount;
 use App\Models\Concerns\HasAccountSecurity;
-use App\Notifications\ResetPasswordNotification;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantScope;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -36,7 +35,6 @@ class PlatformAdmin extends Authenticatable implements SecuredAccount
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -49,11 +47,6 @@ class PlatformAdmin extends Authenticatable implements SecuredAccount
     public function authGuard(): string
     {
         return 'platform';
-    }
-
-    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
-    {
-        $this->notify(new ResetPasswordNotification($token, 'platform'));
     }
 
     public function roles(): BelongsToMany

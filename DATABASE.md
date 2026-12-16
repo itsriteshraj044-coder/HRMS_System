@@ -11,7 +11,7 @@ Conventions:
   indexes start with `tenant_id`.
 - Money is `DECIMAL(15,2)`; rates are `DECIMAL(9,4)`; no floats.
 - Timestamps are stored in UTC and displayed in the tenant's or user's timezone.
-- Secrets (MFA secrets, recovery codes, later bank account numbers and national IDs) use
+- Secrets (bank account numbers, national IDs, integration credentials) use
   Laravel `encrypted` casts (AES-256-CBC with APP_KEY).
 
 ---
@@ -26,12 +26,10 @@ erDiagram
     tenants ||--o{ tenant_settings : has
     tenants ||--|| tenant_branding : has
     tenants ||--o{ tenant_memberships : has
-    tenants ||--o{ tenant_invitations : has
     tenants ||--o{ tenant_modules : "entitled to"
     tenants ||--o{ roles : "owns (guard=tenant)"
     tenants ||--o{ audit_logs : "scoped"
     users ||--o{ tenant_memberships : "joins tenants via"
-    tenant_memberships ||--o{ tenant_invitations : "invited by"
     tenant_memberships }o--o{ roles : membership_roles
     modules ||--o{ tenant_modules : "module_key"
     roles }o--o{ permissions : "role_permissions (scope)"
@@ -57,8 +55,7 @@ erDiagram
         bigint tenant_id FK
         string domain UK
         string type "subdomain|custom"
-        string status "pending|verified|active|failed|disabled"
-        string verification_token
+        string status "verified (ready)|active|disabled"
         timestamp verified_at
     }
     tenant_branding {
@@ -74,26 +71,18 @@ erDiagram
         string status "invited|active|suspended|revoked"
         bool is_owner
     }
-    tenant_invitations {
-        bigint tenant_id FK
-        bigint membership_id FK
-        string token_hash UK "sha256"
-        timestamp expires_at
-        timestamp accepted_at
-    }
     users {
         bigint id PK
         ulid public_id UK
         string email UK
-        text mfa_secret "encrypted"
-        bigint mfa_last_used_step "TOTP replay guard"
+        timestamp password_changed_at "NULL = temporary admin-set password"
         smallint failed_login_attempts
         timestamp locked_until
     }
     platform_admins {
         bigint id PK
         string email UK
-        text mfa_secret "encrypted"
+        timestamp password_changed_at
     }
     roles {
         bigint tenant_id FK "NULL only for guard=platform"
@@ -136,7 +125,6 @@ erDiagram
 |---|---|---|---|
 | `users` | no (global identity) | `UNIQUE(email)`, `UNIQUE(public_id)` | Access to tenants only via memberships |
 | `platform_admins` | no | `UNIQUE(email)` | Separate guard `platform` |
-| `password_reset_tokens` / `platform_password_reset_tokens` | no | PK email | Separate brokers |
 | `sessions` | no | `INDEX(user_id)`, `INDEX(platform_admin_id)` | Written by `HrmsDatabaseSessionHandler`: `user_id` = web guard, `platform_admin_id` = platform guard (Phase 2 replaced the earlier `guard` column) |
 | `support_access_grants` | yes | `INDEX(tenant_id,status)`, `INDEX(platform_admin_id,status,expires_at)` | pending → approved/denied → revoked; active while `approved` and `expires_at` is in the future |
 | `login_events` | yes (nullable) | `INDEX(guard,account_id,created_at)`, `INDEX(tenant_id,created_at)`, `INDEX(event,created_at)` | Sign-in history and security events; `device_hash` = sha256(user agent); append-only |
@@ -146,7 +134,6 @@ erDiagram
 | `tenant_settings` | yes | `UNIQUE(tenant_id,group,key)` | Industry template snapshot stored here |
 | `tenant_branding` | yes | `UNIQUE(tenant_id)` | |
 | `tenant_memberships` | yes | `UNIQUE(tenant_id,user_id)`, `INDEX(user_id,status)` | |
-| `tenant_invitations` | yes | `UNIQUE(token_hash)`, `INDEX(tenant_id,email)` | Raw token never stored |
 | `modules` | no | `UNIQUE(key)` | |
 | `tenant_modules` | yes | `UNIQUE(tenant_id,module_key)`, FK `module_key → modules.key` | Disabling never deletes module data |
 | `permissions` | no | `UNIQUE(guard,key)` | |

@@ -3,9 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\LoginEvent;
-use App\Notifications\AccountLockedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class LockoutTest extends TestCase
@@ -16,7 +14,6 @@ class LockoutTest extends TestCase
 
     public function test_account_locks_after_max_failed_attempts_even_with_correct_password(): void
     {
-        Notification::fake();
         $tenant = $this->tenant(['slug' => 'acme']);
         $user = $this->member($tenant);
 
@@ -28,7 +25,6 @@ class LockoutTest extends TestCase
             ->assertSessionHasErrors(['email' => __('auth.throttle_generic')]);
 
         $this->assertTrue($user->fresh()->isLocked());
-        Notification::assertSentTo($user, AccountLockedNotification::class);
         $this->assertTrue(LoginEvent::withoutTenancy()->where('event', 'account_locked')->where('account_id', $user->id)->exists());
 
         // Correct password is refused while locked.
@@ -39,7 +35,6 @@ class LockoutTest extends TestCase
 
     public function test_lock_expires_and_successful_login_resets_counter(): void
     {
-        Notification::fake();
         $tenant = $this->tenant(['slug' => 'acme']);
         $user = $this->member($tenant);
         $user->forceFill(['locked_until' => now()->addMinutes(15)])->save();

@@ -11,7 +11,7 @@
                         <tr>
                             <th scope="col" class="px-4 py-3 text-start font-medium">{{ __('staff.name') }}</th>
                             <th scope="col" class="px-4 py-3 text-start font-medium">{{ __('staff.role') }}</th>
-                            <th scope="col" class="hidden px-4 py-3 text-start font-medium md:table-cell">{{ __('staff.mfa') }}</th>
+                            <th scope="col" class="hidden px-4 py-3 text-start font-medium md:table-cell">{{ __('staff.password') }}</th>
                             <th scope="col" class="px-4 py-3 text-start font-medium">{{ __('staff.status') }}</th>
                         </tr>
                     </thead>
@@ -37,19 +37,29 @@
                                         {{ $a->roles->pluck('name')->implode(', ') }}
                                     @endif
                                 </td>
-                                <td class="hidden px-4 py-3 md:table-cell">{!! $a->mfa_enabled_at ? '<i data-lucide="shield-check" class="size-4 text-success"></i>' : '<span class="text-ink-subtle">—</span>' !!}</td>
+                                <td class="hidden px-4 py-3 md:table-cell">
+                                    @if ($a->password_changed_at)
+                                        <span class="text-ink-muted">{{ __('staff.password_own') }}</span>
+                                    @else
+                                        <span class="badge bg-warning/10 text-warning">{{ __('staff.password_temporary') }}</span>
+                                    @endif
+                                </td>
                                 <td class="px-4 py-3">
                                     <span class="badge {{ $a->is_active ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning' }}">{{ $a->is_active ? __('staff.active') : __('staff.inactive') }}</span>
                                     @if ($canManage && ! $self)
-                                        <div class="mt-2 flex flex-wrap gap-1.5">
+                                        <div class="mt-2 flex flex-wrap gap-1.5" x-data="{ pw: false }">
                                             @if ($a->is_active)
                                                 <form method="POST" action="{{ route('platform.staff.deactivate', $a) }}">@csrf<button class="text-xs text-danger hover:underline">{{ __('staff.deactivate') }}</button></form>
                                             @else
                                                 <form method="POST" action="{{ route('platform.staff.reactivate', $a) }}">@csrf<button class="text-xs text-brand hover:underline">{{ __('staff.reactivate') }}</button></form>
                                             @endif
-                                            @unless ($a->last_login_at)
-                                                <form method="POST" action="{{ route('platform.staff.resend', $a) }}">@csrf<button class="text-xs text-brand hover:underline">{{ __('staff.resend') }}</button></form>
-                                            @endunless
+                                            <button type="button" class="text-xs text-brand hover:underline" x-on:click="pw = ! pw">{{ __('staff.reset_password') }}</button>
+                                            <form method="POST" action="{{ route('platform.staff.password', $a) }}" class="mt-2 w-full space-y-2" x-show="pw" x-cloak novalidate>
+                                                @csrf @method('PUT')
+                                                <x-ui.input name="password" type="password" id="staff-pw-{{ $a->id }}" :label="__('staff.temp_password')" autocomplete="new-password" required />
+                                                <x-ui.input name="password_confirmation" type="password" id="staff-pw-confirm-{{ $a->id }}" :label="__('staff.temp_password_confirm')" autocomplete="new-password" required />
+                                                <button class="btn-secondary px-2.5 py-1.5 text-xs">{{ __('staff.reset_password') }}</button>
+                                            </form>
                                         </div>
                                     @endif
                                 </td>
@@ -63,18 +73,20 @@
         @if ($canManage)
             <section class="card p-6">
                 <h2 class="font-semibold">{{ __('staff.add') }}</h2>
-                <p class="mt-1 text-xs text-ink-subtle">{{ __('staff.invite_help', ['minutes' => config('auth.passwords.platform_admins.expire')]) }}</p>
+                <p class="mt-1 text-xs text-ink-subtle">{{ __('staff.add_help') }}</p>
                 <form method="POST" action="{{ route('platform.staff.store') }}" class="mt-4 space-y-4" novalidate>
                     @csrf
                     <x-ui.input name="name" :label="__('staff.name')" required />
                     <x-ui.input name="email" type="email" :label="__('staff.email')" required />
+                    <x-ui.input name="password" type="password" id="new-staff-password" :label="__('staff.temp_password')" :hint="__('auth.password_hint')" autocomplete="new-password" required />
+                    <x-ui.input name="password_confirmation" type="password" id="new-staff-password-confirm" :label="__('staff.temp_password_confirm')" autocomplete="new-password" required />
                     <div class="space-y-1.5">
                         <label for="role" class="block text-sm font-medium">{{ __('staff.role') }}</label>
                         <select id="role" name="role" class="field">
                             @foreach ($roles as $r)<option value="{{ $r->key }}" @selected($r->key === 'support_admin')>{{ $r->name }}</option>@endforeach
                         </select>
                     </div>
-                    <button class="btn-primary">{{ __('staff.send') }}</button>
+                    <button class="btn-primary">{{ __('staff.create') }}</button>
                 </form>
             </section>
         @endif

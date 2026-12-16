@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Portals;
 
-use App\Models\UserPreference;
 use App\Notifications\InfoNotification;
 use App\Services\Modules\ModuleManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -110,7 +109,7 @@ class ApiAndPortalsTest extends TestCase
         $this->actingAsMember($empUser, $tenant)->get('/t/acme/mss')->assertForbidden();
     }
 
-    public function test_notification_centre_and_email_preferences(): void
+    public function test_notification_centre_is_in_app_only(): void
     {
         [, $tenant, , , $empUser] = $this->setupTenant();
         $this->asTenant($tenant, fn () => $empUser->notify(new InfoNotification('goal_set', ['goal' => 'Ship v2', 'by' => 'Maya'], route('tenant.goals.index', ['tenant' => 'acme']))));
@@ -122,9 +121,7 @@ class ApiAndPortalsTest extends TestCase
         $this->assertNotNull($n->fresh()->read_at);
         $this->post('/t/acme/notifications/read-all')->assertRedirect();
 
-        // Opting out of "updates" email keeps the in-app copy but drops the mail.
-        $this->put('/t/acme/notifications/preferences', ['email' => ['requests', 'decisions']])->assertRedirect();
-        $this->assertSame(['updates'], $this->asTenant($tenant, fn () => UserPreference::where('key', 'notifications.email_off')->value('value')));
+        // Notifications are delivered in-app only (no email channel).
         $sent = [];
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSent::class, function ($e) use (&$sent) { $sent[] = $e->channel; });
         config(['queue.default' => 'sync']);

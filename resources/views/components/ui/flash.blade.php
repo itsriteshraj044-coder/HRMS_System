@@ -13,6 +13,19 @@
         </button>
     </div>
 @endif
+@if (session('share_link'))
+    <div role="status" class="rounded-lg border border-info/20 bg-info/5 px-4 py-3 text-sm" x-data="{ copied: false }">
+        <p class="font-medium text-info">{{ __('common.share_link_title') }}</p>
+        <p class="mt-1 text-xs text-ink-muted">{{ __('common.share_link_help') }}</p>
+        <div class="mt-2 flex flex-col gap-2 sm:flex-row">
+            <label for="share-link" class="sr-only">{{ __('common.share_link_title') }}</label>
+            <input id="share-link" type="text" readonly value="{{ session('share_link') }}" class="field min-w-0 flex-1 font-mono text-xs" x-ref="link" x-on:focus="$event.target.select()">
+            <button type="button" class="btn-secondary" x-on:click="navigator.clipboard?.writeText($refs.link.value); copied = true; setTimeout(() => copied = false, 2000)">
+                <i data-lucide="copy" class="size-4"></i><span x-text="copied ? @js(__('common.copied')) : @js(__('common.copy'))">{{ __('common.copy') }}</span>
+            </button>
+        </div>
+    </div>
+@endif
 @if (session('error') || $general->isNotEmpty())
     <div role="alert" class="flex items-start gap-3 rounded-lg border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger">
         <i data-lucide="circle-alert" class="mt-0.5 size-4 shrink-0"></i>

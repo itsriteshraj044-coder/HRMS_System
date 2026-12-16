@@ -7,11 +7,9 @@ use App\Models\AuditLog;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantMembership;
-use App\Notifications\TenantInvitationNotification;
 use App\Services\Tenancy\TenantExporter;
 use App\Support\Tenancy\TenantStorage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -102,7 +100,6 @@ class TenantLifecycleTest extends TestCase
         $this->assertSame('acme', $data['meta']['tenant']['slug']);
         $this->assertArrayHasKey('roles', $data['tables']);
         $this->assertArrayHasKey('tenant_branding', $data['tables']);
-        $this->assertArrayNotHasKey('tenant_invitations', $data['tables']);
         foreach ($data['tables'] as $rows) {
             foreach ($rows as $row) {
                 $this->assertSame($acme->tenant->id, $row['tenant_id']);
@@ -110,7 +107,6 @@ class TenantLifecycleTest extends TestCase
         }
         $this->assertStringNotContainsString('Rival Secret Corp', $json);
         $this->assertStringNotContainsString('token_hash', $json);
-        $this->assertStringNotContainsString('verification_token', $json);
         $this->assertSame($acme->owner->email, $data['people'][0]['email']);
         $this->assertArrayNotHasKey('password', $data['people'][0]);
     }
@@ -125,14 +121,13 @@ class TenantLifecycleTest extends TestCase
         $this->assertTrue(AuditLog::withoutTenancy()->where('event', 'tenant.exported')->exists());
     }
 
-    public function test_platform_transfers_ownership_and_resends_owner_invitation(): void
+    public function test_platform_transfers_ownership_and_resets_owner_password(): void
     {
-        Notification::fake();
         $result = $this->provision(['slug' => 'acme']);
         $this->actingAs($this->platformAdmin(), 'platform');
 
-        $this->post('/platform/tenants/acme/owner-invitation')->assertRedirect();
-        Notification::assertSentTo($result->owner, TenantInvitationNotification::class);
+        $this->put('/platform/tenants/acme/owner-password', ['password' => 'Owner-Reset-123!', 'password_confirmation' => 'Owner-Reset-123!'])->assertSessionHasNoErrors();
+        $this->assertTrue($result->owner->fresh()->mustChangePassword());
 
         // Transfer requires an active member.
         $member = $this->member($result->tenant, ['hr_admin']);

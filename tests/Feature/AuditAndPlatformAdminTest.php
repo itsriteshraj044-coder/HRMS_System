@@ -20,11 +20,11 @@ class AuditAndPlatformAdminTest extends TestCase
         $tenant = $this->tenant();
 
         $log = app(AuditLogger::class)->log('test.event', $tenant, tenant: $tenant, new: [
-            'password' => 'hunter2', 'nested' => ['mfa_secret' => 'abc', 'ok' => 'visible'],
+            'password' => 'hunter2', 'nested' => ['api_key' => 'abc', 'ok' => 'visible'],
         ]);
 
         $this->assertSame('[redacted]', $log->new_values['password']);
-        $this->assertSame('[redacted]', $log->new_values['nested']['mfa_secret']);
+        $this->assertSame('[redacted]', $log->new_values['nested']['api_key']);
         $this->assertSame('visible', $log->new_values['nested']['ok']);
 
         $this->assertFalse($log->update(['event' => 'tampered']));

@@ -1,19 +1,6 @@
 <x-layouts.tenant :title="__('settings.security.title')">
     <x-ui.page-header :title="__('settings.security.title')" :subtitle="__('settings.security.subtitle')" />
 
-    <form method="POST" action="{{ route('tenant.settings.security.update') }}" class="card max-w-2xl space-y-5 p-6">
-        @csrf @method('PUT')
-        <label class="flex cursor-pointer items-start gap-3">
-            <input type="hidden" name="require_mfa" value="0">
-            <input type="checkbox" name="require_mfa" value="1" class="mt-1 size-4 accent-[var(--brand-primary)]" @checked(old('require_mfa', $requireMfa))>
-            <span>
-                <span class="block font-medium">{{ __('settings.security.require_mfa') }}</span>
-                <span class="block text-sm text-ink-muted">{{ __('settings.security.require_mfa_help') }}</span>
-            </span>
-        </label>
-        <button type="submit" class="btn-primary">{{ __('settings.security.save') }}</button>
-    </form>
-
     <section class="card max-w-3xl p-6" aria-labelledby="support-h">
         <h2 id="support-h" class="font-semibold">{{ __('support.title') }}</h2>
         <p class="mt-1 text-sm text-ink-muted">{{ __('support.tenant_help') }}</p>

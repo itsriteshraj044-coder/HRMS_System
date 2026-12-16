@@ -7,8 +7,8 @@ Status: **implemented in Phase 12** (Sanctum 4 personal access tokens). OpenAPI 
 1. A member opens **Account menu → API tokens** (`/t/{tenant}/account/api-tokens`) and creates a token
    (read-only or read + write; expires after 7, 30, 90 or 365 days). The plain token is shown **once**.
    Apps can instead call `POST /auth/token` with `email`, `password`, `device_name`, optional `access` (`read`|`write`,
-   default write) and `otp` (required when the account has two-factor authentication — a `401` with
-   `"mfa_required": true` tells the app to ask for it). Tokens issued this way expire after 90 days; `DELETE /auth/token`
+   default write). Accounts still using an administrator-set temporary password get a `403` with
+   `"password_change_required": true` until the person signs in on the web and chooses their own password. Tokens issued this way expire after 90 days; `DELETE /auth/token`
    revokes the current one. Sign-in attempts are limited to 10 per minute and follow the web lockout rules.
 2. Send it as `Authorization: Bearer <token>`. All responses are JSON (`Accept` is forced to JSON).
 

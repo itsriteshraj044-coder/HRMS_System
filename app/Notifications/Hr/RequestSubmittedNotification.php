@@ -4,7 +4,6 @@ namespace App\Notifications\Hr;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -28,18 +27,7 @@ class RequestSubmittedNotification extends Notification implements ShouldQueue
 
     public function via(object $notifiable): array
     {
-        return ['mail', 'database'];
-    }
-
-    public function toMail(object $notifiable): MailMessage
-    {
-        $p = ['name' => $this->employeeName, 'summary' => $this->summary];
-
-        return (new MailMessage)
-            ->subject(__('hr_mail.submitted.'.$this->type.'.subject', $p))
-            ->greeting(__('mail.greeting', ['name' => $notifiable->name]))
-            ->line(__('hr_mail.submitted.'.$this->type.'.line', $p))
-            ->action(__('hr_mail.review'), $this->url);
+        return ['database'];
     }
 
     public function toArray(object $notifiable): array

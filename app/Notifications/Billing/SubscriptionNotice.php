@@ -6,11 +6,10 @@ use App\Models\Subscription;
 use App\Models\Tenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Lifecycle notices: renewal_reminder, trial_ending, past_due, expired.
+ * In-app lifecycle notices for the workspace owner: renewal_reminder, trial_ending, past_due, expired, renewed.
  */
 class SubscriptionNotice extends Notification implements ShouldQueue
 {
@@ -18,19 +17,23 @@ class SubscriptionNotice extends Notification implements ShouldQueue
 
     public const TYPES = ['renewal_reminder', 'trial_ending', 'past_due', 'expired', 'renewed'];
 
+    public ?int $tenantId;
+
     public function __construct(
         public readonly Tenant $tenant,
         public readonly Subscription $subscription,
         public readonly string $type,
         public readonly ?int $days = null,
-    ) {}
+    ) {
+        $this->tenantId = $tenant->getKey();
+    }
 
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return ['database'];
     }
 
-    public function toMail(object $notifiable): MailMessage
+    public function toArray(object $notifiable): array
     {
         $params = [
             'company' => $this->tenant->name,
@@ -39,10 +42,10 @@ class SubscriptionNotice extends Notification implements ShouldQueue
             'date' => ($this->type === 'trial_ending' ? $this->subscription->trial_ends_at : $this->subscription->current_period_end)?->toFormattedDateString(),
         ];
 
-        return (new MailMessage)
-            ->subject(__('billing.mail.'.$this->type.'.subject', $params))
-            ->greeting(__('mail.greeting', ['name' => $notifiable->name]))
-            ->line(__('billing.mail.'.$this->type.'.line', $params))
-            ->action(__('billing.mail.open_billing'), route('tenant.billing.index', ['tenant' => $this->tenant->slug]));
+        return [
+            'kind' => 'subscription_'.$this->type,
+            'title' => __('billing.mail.'.$this->type.'.line', $params),
+            'url' => route('tenant.billing.index', ['tenant' => $this->tenant->slug]),
+        ];
     }
 }

@@ -76,9 +76,12 @@ class CareersController extends Controller
     {
         $offer = $this->findOffer($token) ?? abort(404);
         $v = $request->validate(['response' => ['required', 'in:accept,decline']]);
-        $recruitment->respond($offer, $v['response'] === 'accept');
+        $prejoinLink = $recruitment->respond($offer, $v['response'] === 'accept');
 
-        return redirect()->route('tenant.careers.index')->with('status', $v['response'] === 'accept' ? __('careers.offer_accepted') : __('careers.offer_declined'));
+        // On acceptance the candidate continues straight to the pre-joining portal.
+        return $prejoinLink !== null
+            ? redirect()->to($prejoinLink)->with('status', __('careers.offer_accepted'))
+            : redirect()->route('tenant.careers.index')->with('status', __('careers.offer_declined'));
     }
 
     private function findOffer(string $token): ?JobOffer

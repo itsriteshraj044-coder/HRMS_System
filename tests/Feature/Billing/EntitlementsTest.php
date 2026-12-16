@@ -58,9 +58,9 @@ class EntitlementsTest extends TestCase
         $roleId = fn ($key) => $this->context()->bypass(fn () => Role::withoutTenancy()->where('tenant_id', $tenant->id)->where('key', $key)->value('id'));
 
         $this->asTenant($tenant, function () use ($service, $tenant, $roleId) {
-            $service->invite($tenant, 'Emp', 'emp@x.test', [$roleId('employee')]);
+            $service->add($tenant, 'Emp', 'emp@x.test', [$roleId('employee')], 'Temporary-Pass-1!');
             try {
-                $service->invite($tenant, 'Admin', 'adm@x.test', [$roleId('hr_manager')]);
+                $service->add($tenant, 'Admin', 'adm@x.test', [$roleId('hr_manager')], 'Temporary-Pass-1!');
                 $this->fail('Admin limit not enforced');
             } catch (LimitExceeded $e) {
                 $this->assertSame('max_admins', $e->limitKey);

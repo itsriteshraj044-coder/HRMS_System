@@ -35,8 +35,8 @@ npm install && npm run build            # or: npm run dev
 php artisan serve
 ```
 
-Open `http://localhost:8000/t/northwind/login` (demo workspace). The platform panel is at `/platform/login`
-(MFA enrolment is enforced on first sign-in).
+Open `http://localhost:8000/t/northwind/login` (demo workspace). The platform panel is at `/platform/login`.
+`DemoTenantsSeeder` prints a temporary password for each demo owner; it must be changed on first sign-in.
 
 > The PHP build on the development machine has `pdo_sqlite`, `intl`, `zip` and `sodium` disabled in php.ini.
 > Either enable them, or prefix commands with

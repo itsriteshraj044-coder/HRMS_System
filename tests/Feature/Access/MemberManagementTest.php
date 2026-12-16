@@ -6,9 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Role;
 use App\Models\TenantMembership;
 use App\Models\User;
-use App\Notifications\TenantInvitationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class MemberManagementTest extends TestCase
@@ -22,32 +20,50 @@ class MemberManagementTest extends TestCase
         return $this->asTenant($tenant, fn () => Role::where('key', $key)->value('id'));
     }
 
-    public function test_admin_invites_a_member_who_can_then_accept(): void
+    public function test_admin_adds_a_member_with_a_temporary_password_they_must_change(): void
     {
-        Notification::fake();
         $result = $this->provision(['slug' => 'acme']);
         $owner = $this->owner($result);
 
         $this->actingAsMember($owner, $result->tenant)->post('/t/acme/members', [
             'name' => 'Grace Hopper', 'email' => 'Grace@Acme.test', 'roles' => [$this->roleId($result->tenant, 'hr_manager')],
+            'password' => 'Temporary-1952!', 'password_confirmation' => 'Temporary-1952!',
         ])->assertRedirect('/t/acme/members');
 
         $grace = User::where('email', 'grace@acme.test')->firstOrFail();
         $membership = $grace->membershipFor($result->tenant);
-        $this->assertSame(TenantMembership::STATUS_INVITED, $membership->status);
+        $this->assertSame(TenantMembership::STATUS_ACTIVE, $membership->status);
+        $this->assertTrue($grace->mustChangePassword());
         $this->assertSame(['hr_manager'], $this->context()->bypass(fn () => $membership->roles()->pluck('key')->all()));
 
-        $token = null;
-        Notification::assertSentTo($grace, TenantInvitationNotification::class, function ($n) use (&$token) {
-            $token = $n->token;
-
-            return str_contains($n->url(), '/t/acme/invitation/');
-        });
-
         $this->post('/t/acme/logout');
-        $this->post("/t/acme/invitation/{$token}", ['name' => 'Grace Hopper', 'password' => 'Compiler-1952!', 'password_confirmation' => 'Compiler-1952!'])
-            ->assertRedirect('/t/acme/dashboard');
+        $this->post('/t/acme/login', ['email' => 'grace@acme.test', 'password' => 'Temporary-1952!'])->assertRedirect('/t/acme/dashboard');
         $this->assertAuthenticatedAs($grace->fresh(), 'web');
+        $this->get('/t/acme/dashboard')->assertRedirect('/t/acme/account/security');
+        $this->get('/t/acme/account/security')->assertOk();
+
+        $this->put('/t/acme/account/password', ['current_password' => 'Temporary-1952!', 'password' => 'Compiler-1952!x', 'password_confirmation' => 'Compiler-1952!x'])
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($grace->fresh()->mustChangePassword());
+        $this->get('/t/acme/dashboard')->assertOk();
+    }
+
+    public function test_new_people_need_a_temporary_password_but_existing_accounts_keep_theirs(): void
+    {
+        $result = $this->provision(['slug' => 'acme']);
+        $owner = $this->owner($result);
+        $rival = $this->tenant(['slug' => 'rival']);
+        $shared = $this->member($rival, attributes: ['email' => 'shared@example.test']);
+        $this->actingAsMember($owner, $result->tenant);
+
+        $this->post('/t/acme/members', ['name' => 'New', 'email' => 'new@acme.test', 'roles' => [$this->roleId($result->tenant, 'employee')]])
+            ->assertSessionHasErrors('password');
+        $this->assertNull(User::where('email', 'new@acme.test')->first());
+
+        $this->post('/t/acme/members', ['name' => 'Shared', 'email' => 'shared@example.test', 'roles' => [$this->roleId($result->tenant, 'employee')]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('active', $shared->fresh()->membershipFor($result->tenant)->status);
+        $this->assertFalse($shared->fresh()->mustChangePassword());
     }
 
     public function test_cannot_assign_owner_role_or_another_tenants_role(): void
@@ -144,15 +160,30 @@ class MemberManagementTest extends TestCase
         $this->get('/t/acme/members?status=invited')->assertDontSee('Alice Insider');
     }
 
-    public function test_resend_invitation_issues_a_new_token(): void
+    public function test_admin_resets_a_members_password_within_the_rules(): void
     {
-        Notification::fake();
         $result = $this->provision(['slug' => 'acme']);
         $owner = $this->owner($result);
-        $invited = $this->member($result->tenant, status: TenantMembership::STATUS_INVITED);
-        $membership = $invited->membershipFor($result->tenant);
+        $admin = $this->member($result->tenant, ['company_admin']);
+        $member = $this->member($result->tenant);
+        $membership = $member->membershipFor($result->tenant);
+        $shared = $this->member($result->tenant, attributes: ['email' => 'shared@example.test']);
+        $this->member($this->tenant(['slug' => 'rival']), attributes: ['email' => 'shared@example.test']);
+        $pw = ['password' => 'Reset-Pass-789!', 'password_confirmation' => 'Reset-Pass-789!'];
 
-        $this->actingAsMember($owner, $result->tenant)->post("/t/acme/members/{$membership->id}/resend-invitation")->assertRedirect();
-        Notification::assertSentTo($invited, TenantInvitationNotification::class);
+        $this->actingAsMember($admin, $result->tenant);
+        $this->get("/t/acme/members/{$membership->id}/edit")->assertOk()->assertSee(__('users.reset_password_title'));
+        $this->get("/t/acme/members/{$shared->membershipFor($result->tenant)->id}/edit")->assertOk()->assertDontSee(__('users.reset_password_title'));
+        $this->get('/t/acme/members/create')->assertOk()->assertSee(__('users.temp_password'));
+        $this->put("/t/acme/members/{$membership->id}/password", $pw)->assertSessionHasNoErrors();
+        $this->assertTrue($member->fresh()->mustChangePassword());
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('Reset-Pass-789!', $member->fresh()->password));
+
+        // Never the owner, never yourself, never an account shared with another workspace.
+        $this->put("/t/acme/members/{$result->ownerMembership->id}/password", $pw)->assertSessionHasErrors('membership');
+        $this->put("/t/acme/members/{$admin->membershipFor($result->tenant)->id}/password", $pw)->assertSessionHasErrors('membership');
+        $this->put("/t/acme/members/{$shared->membershipFor($result->tenant)->id}/password", $pw)->assertSessionHasErrors('membership');
+        $this->assertFalse($owner->fresh()->mustChangePassword());
+        $this->assertFalse($shared->fresh()->mustChangePassword());
     }
 }

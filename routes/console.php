@@ -51,13 +51,12 @@ Artisan::command('hrms:platform-admin {--email=} {--name=} {--role=super_admin}'
     }
 
     $admin = new PlatformAdmin(['name' => $name, 'email' => $email, 'password' => $secret]);
-    $admin->email_verified_at = now();
     $admin->password_changed_at = now();
     $admin->save();
     $admin->roles()->attach($role->getKey());
 
     $audit->log('platform_admin.created_via_cli', $admin, new: ['email' => $email, 'role' => $role->key]);
-    $this->info("Platform admin {$email} created with role {$role->name}. Enable MFA after first sign-in.");
+    $this->info("Platform admin {$email} created with role {$role->name}.");
 
     return 0;
 })->purpose('Create a platform (Super Admin panel) account interactively');
@@ -238,7 +237,6 @@ Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3 --backof
     ->runInBackground();
 // Finishes Git (hPanel) deployments: no-op unless release.json changed.
 Schedule::command('hrms:post-deploy')->everyMinute()->withoutOverlapping(30);
-Schedule::command('auth:clear-resets')->everyFifteenMinutes();
 Schedule::command('hrms:billing-run')->dailyAt('02:00')->withoutOverlapping(30);
 Schedule::command('hrms:attendance-close')->hourlyAt(15)->withoutOverlapping(30);
 Schedule::command('hrms:operations-tick')->hourlyAt(25)->withoutOverlapping(30);

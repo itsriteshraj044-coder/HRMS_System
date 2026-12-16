@@ -54,4 +54,8 @@ return [
     'no_records' => 'Nothing here yet.',
     'unlimited' => 'Unlimited',
     'yes_no' => ['1' => 'Yes', '0' => 'No'],
+    'share_link_title' => 'Link to share',
+    'share_link_help' => 'Nothing is emailed. Copy this link and send it to the candidate yourself (for example by WhatsApp or SMS). It is shown only once.',
+    'copy' => 'Copy',
+    'copied' => 'Copied',
 ];

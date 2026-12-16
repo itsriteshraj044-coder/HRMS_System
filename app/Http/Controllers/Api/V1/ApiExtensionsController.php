@@ -56,23 +56,23 @@ class ApiExtensionsController extends Controller
 
     // ---- Auth ----
 
-    /** POST auth/token — email + password (+ otp when MFA is on) → bearer token for this workspace. */
+    /** POST auth/token — email + password → bearer token for this workspace. */
     public function issueToken(Request $request, LoginService $login): JsonResponse
     {
         $v = $request->validate([
-            'email' => ['required', 'email', 'max:190'], 'password' => ['required', 'string', 'max:200'], 'otp' => ['nullable', 'string', 'max:32'],
+            'email' => ['required', 'email', 'max:190'], 'password' => ['required', 'string', 'max:200'],
             'device_name' => ['required', 'string', 'max:80'], 'access' => ['nullable', Rule::in(['read', 'write'])],
         ]);
         $tenant = $this->context->get();
-        [$result, $user] = $login->attemptStateless(AuthArea::tenant($tenant), $v['email'], $v['password'], $v['otp'] ?? null, $request);
-        if ($result === LoginResult::MfaRequired) {
-            return response()->json(['message' => __('api.errors.mfa_required'), 'mfa_required' => true], 401);
-        }
+        [$result, $user] = $login->attemptStateless(AuthArea::tenant($tenant), $v['email'], $v['password'], $request);
         if ($result === LoginResult::Throttled) {
             return response()->json(['message' => __('auth.throttle_generic')], 429);
         }
         if (! $user instanceof User) {
             return response()->json(['message' => __('api.errors.credentials')], 401);
+        }
+        if ($user->mustChangePassword()) {
+            return response()->json(['message' => __('api.errors.password_change_required'), 'password_change_required' => true], 403);
         }
         if (! Gate::forUser($user)->allows('api.access')) {
             return response()->json(['message' => __('api.errors.no_access')], 403);

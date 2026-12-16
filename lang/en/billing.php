@@ -175,7 +175,7 @@ return [
         'coupon' => 'Coupon code',
         'due_days' => 'Due in (days)',
         'notes' => 'Notes printed on the invoice',
-        'issue_now' => 'Issue immediately (assigns a number and emails the company)',
+        'issue_now' => 'Issue immediately (assigns a number and notifies the company owner in the app)',
         'save' => 'Create invoice',
         'subtotal' => 'Subtotal',
         'discount' => 'Discount',
@@ -317,12 +317,8 @@ return [
     ],
 
     'mail' => [
-        'invoice_subject' => 'Invoice :number',
         'invoice_line' => 'Invoice :number for :amount has been issued and is due on :due.',
-        'view_invoice' => 'View invoice',
-        'payment_subject' => 'Payment received — receipt :receipt',
         'payment_line' => 'We received :amount for invoice :number. Receipt number: :receipt.',
-        'open_billing' => 'Open billing',
         'renewal_reminder' => ['subject' => 'Your :plan subscription renews in :days day(s)', 'line' => 'The :plan subscription for :company renews on :date. An invoice will be issued then.'],
         'trial_ending' => ['subject' => 'Your trial ends in :days day(s)', 'line' => 'The trial for :company ends on :date. Choose how to continue in Billing.'],
         'past_due' => ['subject' => 'Payment overdue for :company', 'line' => 'An invoice for :company is overdue. Please pay it to avoid restrictions on the workspace.'],

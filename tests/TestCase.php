@@ -8,7 +8,6 @@ use App\Models\Tenant;
 use App\Models\TenantMembership;
 use App\Models\User;
 use App\Services\Auth\AuthArea;
-use App\Services\Auth\Totp;
 use App\Services\Tenancy\ProvisionResult;
 use App\Services\Tenancy\TenantProvisioner;
 use App\Support\Tenancy\TenantContext;
@@ -76,11 +75,11 @@ abstract class TestCase extends BaseTestCase
         return $user->fresh();
     }
 
-    /** Owner of a provisioned tenant with an accepted invitation and known password. */
+    /** Owner of a provisioned tenant with an active membership and a known, self-chosen password. */
     protected function owner(ProvisionResult $result): User
     {
         $owner = $result->owner;
-        $owner->forceFill(['password' => self::PASSWORD, 'password_changed_at' => now(), 'email_verified_at' => now()])->save();
+        $owner->forceFill(['password' => self::PASSWORD, 'password_changed_at' => now()])->save();
         $this->context()->bypass(fn () => $result->ownerMembership->forceFill(['status' => 'active', 'joined_at' => now()])->save());
 
         return $owner->fresh();
@@ -92,33 +91,13 @@ abstract class TestCase extends BaseTestCase
         return $this->actingAs($user, 'web')->withSession([AuthArea::SESSION_TENANT_KEY => $tenant->id]);
     }
 
-    protected function platformAdmin(string $role = 'super_admin', bool $withMfa = true): PlatformAdmin
+    protected function platformAdmin(string $role = 'super_admin'): PlatformAdmin
     {
         $admin = PlatformAdmin::factory()->create(['password' => self::PASSWORD]);
         $admin->forceFill(['password_changed_at' => now()])->save();
         $roleId = $this->context()->bypass(fn () => Role::withoutTenancy()->where('guard', 'platform')->where('key', $role)->value('id'));
         $admin->roles()->attach($roleId);
 
-        if ($withMfa) {
-            $admin->forceFill(['mfa_secret' => app(Totp::class)->generateSecret(), 'mfa_enabled_at' => now()])->save();
-        }
-
         return $admin->fresh();
-    }
-
-    /** Current valid TOTP for a secret, optionally offset by N steps. */
-    protected function totp(string $secret, int $offset = 0): string
-    {
-        $totp = app(Totp::class);
-
-        return $totp->codeAt($secret, $totp->timestep() + $offset);
-    }
-
-    protected function enableMfa(User|PlatformAdmin $account): string
-    {
-        $secret = app(Totp::class)->generateSecret();
-        $account->forceFill(['mfa_secret' => $secret, 'mfa_enabled_at' => now(), 'mfa_last_used_step' => null])->save();
-
-        return $secret;
     }
 }

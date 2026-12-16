@@ -3,10 +3,7 @@
 namespace Tests\Feature\Platform;
 
 use App\Models\TenantDomain;
-use App\Services\Tenancy\Dns\DnsResolver;
-use App\Services\Tenancy\DomainService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\Support\FakeDnsResolver;
 use Tests\TestCase;
 
 class DomainManagementTest extends TestCase
@@ -15,21 +12,12 @@ class DomainManagementTest extends TestCase
 
     protected bool $seed = true;
 
-    private FakeDnsResolver $dns;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->dns = new FakeDnsResolver;
-        $this->app->instance(DnsResolver::class, $this->dns);
-    }
-
     private function domainOf(string $host): TenantDomain
     {
         return TenantDomain::withoutTenancy()->where('domain', $host)->firstOrFail();
     }
 
-    public function test_custom_domain_lifecycle_from_pending_to_routing(): void
+    public function test_custom_domain_lifecycle_from_added_to_routing(): void
     {
         $tenant = $this->tenant(['slug' => 'acme', 'name' => 'Acme Corp']);
         $this->actingAs($this->platformAdmin(), 'platform');
@@ -38,24 +26,13 @@ class DomainManagementTest extends TestCase
 
         $this->post('http://localhost/platform/tenants/acme/domains', ['type' => 'custom', 'domain' => 'https://HR.Acme-Client.com/'])->assertRedirect();
         $domain = $this->domainOf('hr.acme-client.com');
-        $this->assertSame(TenantDomain::STATUS_PENDING, $domain->status);
-        $this->get('http://localhost/platform/tenants/acme/domains')->assertOk()->assertSee('_hrms-verify.hr.acme-client.com');
+        // No DNS ownership check: the domain is ready to activate right away.
+        $this->assertSame(TenantDomain::STATUS_VERIFIED, $domain->status);
+        $this->assertNotNull($domain->verified_at);
+        $this->get('http://localhost/platform/tenants/acme/domains')->assertOk()->assertSee('hr.acme-client.com')->assertDontSee('_hrms-verify');
 
-        // Not routable yet.
+        // Not routable until the operator activates it.
         $this->get('http://hr.acme-client.com/')->assertNotFound();
-
-        // TXT missing → failed.
-        $this->post("http://localhost/platform/tenants/acme/domains/{$domain->id}/verify")->assertSessionHasErrors('domain');
-        $this->assertSame(TenantDomain::STATUS_FAILED, $domain->fresh()->status);
-
-        // Cannot activate before verification.
-        $this->post("http://localhost/platform/tenants/acme/domains/{$domain->id}/activate")->assertSessionHasErrors('domain');
-
-        // TXT present → verified.
-        $service = app(DomainService::class);
-        $this->dns->records[$service->txtHost($domain)] = ['"'.$service->txtValue($domain->fresh()).'"'];
-        $this->post("http://localhost/platform/tenants/acme/domains/{$domain->id}/verify")->assertSessionHasNoErrors();
-        $this->assertNotNull($domain->fresh()->verified_at);
 
         $this->post("http://localhost/platform/tenants/acme/domains/{$domain->id}/activate", ['ssl_confirmed' => '1'])->assertRedirect();
         $this->assertSame('active', $domain->fresh()->ssl_status);
@@ -73,18 +50,6 @@ class DomainManagementTest extends TestCase
         $this->assertNotNull($tenant->fresh());
     }
 
-    public function test_wrong_txt_value_does_not_verify(): void
-    {
-        $this->tenant(['slug' => 'acme']);
-        $this->actingAs($this->platformAdmin(), 'platform');
-        $this->post('/platform/tenants/acme/domains', ['type' => 'custom', 'domain' => 'hr.acme.io']);
-        $domain = $this->domainOf('hr.acme.io');
-        $this->dns->records['_hrms-verify.hr.acme.io'] = ['hrms-verify=someone-elses-token'];
-
-        $this->post("/platform/tenants/acme/domains/{$domain->id}/verify")->assertSessionHasErrors('domain');
-        $this->assertNull($domain->fresh()->verified_at);
-    }
-
     public function test_invalid_central_and_duplicate_domains_are_rejected(): void
     {
         $this->tenant(['slug' => 'acme']);
@@ -99,7 +64,7 @@ class DomainManagementTest extends TestCase
         $this->post('/platform/tenants/acme/domains', ['type' => 'subdomain', 'domain' => 'acme'])->assertSessionHasErrors('type');
     }
 
-    public function test_subdomains_of_the_platform_base_are_pre_verified_and_reserved_names_blocked(): void
+    public function test_subdomains_of_the_platform_base_are_ready_and_reserved_names_blocked(): void
     {
         config(['hrms.subdomain_base' => 'hrms.example.com']);
         $this->tenant(['slug' => 'acme']);
@@ -123,7 +88,7 @@ class DomainManagementTest extends TestCase
         $this->post('/platform/tenants/rival/domains', ['type' => 'custom', 'domain' => 'hr.rival.com']);
         $rivalDomain = $this->domainOf('hr.rival.com');
 
-        $this->post("/platform/tenants/acme/domains/{$rivalDomain->id}/verify")->assertNotFound();
+        $this->post("/platform/tenants/acme/domains/{$rivalDomain->id}/activate")->assertNotFound();
         $this->delete("/platform/tenants/acme/domains/{$rivalDomain->id}")->assertNotFound();
         $this->assertNotNull(TenantDomain::withoutTenancy()->find($rivalDomain->id));
     }

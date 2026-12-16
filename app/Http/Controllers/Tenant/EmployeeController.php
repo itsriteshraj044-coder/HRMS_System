@@ -151,7 +151,8 @@ class EmployeeController extends Controller
     public function invite(Request $request, Employee $employee): RedirectResponse
     {
         $this->authorizeRecord($request, $employee, 'employees.update');
-        $this->employees->invite($employee, $request->user());
+        $v = $request->validate(['password' => ['nullable', 'confirmed', \Illuminate\Validation\Rules\Password::defaults()]]);
+        $this->employees->invite($employee, $request->user(), password: $v['password'] ?? null);
 
         return back()->with('status', __('employees.invited'));
     }

@@ -6,8 +6,9 @@
             <form method="POST" action="{{ route('tenant.notifications.read-all') }}">@csrf<button class="btn-secondary">{{ __('notifications.mark_all') }}</button></form>
         </x-slot:actions>
     </x-ui.page-header>
+    @php $messaging = app(\App\Services\Notifications\MessagingChannels::class); @endphp
     <div class="grid gap-6 lg:grid-cols-3">
-        <div class="card lg:col-span-2">
+        <div class="card {{ $messaging->enabled() !== [] ? 'lg:col-span-2' : 'lg:col-span-3' }}">
             <ul class="divide-y divide-line">
                 @forelse ($items as $n)
                     <li>
@@ -24,14 +25,10 @@
                 @endforelse
             </ul>
         </div>
+        @if ($messaging->enabled() !== [])
         <section class="card h-fit p-6">
-            <h2 class="font-semibold">{{ __('notifications.email_title') }}</h2>
+            <h2 class="font-semibold">{{ __('notifications.channels_title') }}</h2>
             <form method="POST" action="{{ route('tenant.notifications.preferences') }}" class="mt-3 space-y-2">@csrf @method('PUT')
-                @foreach (\App\Support\Notifications\NotificationPreferences::CATEGORIES as $c)
-                    <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="email[]" value="{{ $c }}" @checked(! in_array($c, $emailOff, true)) class="mt-1 accent-[var(--brand-primary)]"> {{ __('notifications.categories.'.$c) }}</label>
-                @endforeach
-                <p class="text-xs text-ink-subtle">{{ __('notifications.email_help') }}</p>
-                @php $messaging = app(\App\Services\Notifications\MessagingChannels::class); @endphp
                 @foreach ($messaging->enabled() as $ch)
                     @php $on = $messaging->optedIn(auth()->user(), $ch); @endphp
                     <h3 class="pt-3 text-sm font-semibold">{{ __('integrations.channel_names.'.$ch) }}</h3>
@@ -44,6 +41,7 @@
                 <button class="btn-secondary w-full">{{ __('notifications.save') }}</button>
             </form>
         </section>
+        @endif
     </div>
     {{ $items->links() }}
 </x-layouts.tenant>

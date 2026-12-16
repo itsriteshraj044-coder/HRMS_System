@@ -8,7 +8,7 @@ return [
     'cancel' => 'Discard draft',
     'launch' => 'Launch workspace',
     'cancelled' => 'Onboarding draft discarded.',
-    'launched' => ':company is live. An invitation has been emailed to :email.',
+    'launched' => ':company is live. The owner (:email) can sign in with the temporary password you set and will be asked to change it.',
     'steps' => [
         'company' => 'Company',
         'industry' => 'Industry',
@@ -40,9 +40,13 @@ return [
         'preview' => 'Preview',
     ],
     'admin' => [
-        'intro' => 'The company owner. They receive an email invitation to set their own password — no password is ever sent.',
+        'intro' => 'The company owner. Set a temporary password and share it with them securely — they must change it on first sign-in.',
         'name' => 'Owner name',
         'email' => 'Owner email',
+        'password' => 'Temporary password',
+        'password_hint' => 'Not needed if this person already has an account in another workspace.',
+        'password_confirm' => 'Confirm temporary password',
+        'password_saved' => 'A temporary password is already saved for this draft. Leave the fields empty to keep it.',
     ],
     'modules' => [
         'intro' => 'Pre-selected from the industry template. Required dependencies are enabled automatically. “Coming soon” modules can be licensed now and become available when released.',
@@ -94,7 +98,7 @@ return [
         'note' => 'Custom domains are verified with a DNS TXT record after launch. DNS, the hosting addon domain and SSL must be configured in your hosting panel — the platform does not do this automatically.',
     ],
     'review' => [
-        'intro' => 'Check everything before launching. The owner invitation is sent immediately.',
+        'intro' => 'Check everything before launching.',
         'edit' => 'Edit',
         'none' => 'None',
     ],

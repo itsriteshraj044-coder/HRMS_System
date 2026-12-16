@@ -22,7 +22,7 @@ return [
     'token_created' => 'Token created.',
     'token_revoked' => 'Token revoked.',
     'errors' => [
-        'mfa_required' => 'Two-factor authentication is on for this account. Send the 6-digit code (or a recovery code) as "otp".',
+        'password_change_required' => 'This account still uses a temporary password. Sign in on the web and choose your own password first.',
         'credentials' => 'These credentials do not match an active account in this workspace.',
         'forbidden' => 'You do not have permission for this action.',
         'token' => 'Invalid or expired token for this workspace.',

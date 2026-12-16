@@ -10,14 +10,12 @@ use App\Models\JobOffer;
 use App\Models\PrejoinDocument;
 use App\Models\TenantSetting;
 use App\Models\User;
-use App\Notifications\Talent\PrejoinInviteNotification;
 use App\Services\Audit\AuditLogger;
 use App\Services\Modules\ModuleManager;
 use App\Support\Files\SecureFiles;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -53,7 +51,7 @@ class PrejoinService
         $row->save();
     }
 
-    /** Issue (or re-issue) the portal link and email it. Returns the plain token. */
+    /** Issue (or re-issue) the portal link. Returns the link to share with the candidate (nothing is emailed). */
     public function invite(JobOffer $offer): string
     {
         if ($offer->status !== 'accepted') {
@@ -61,14 +59,10 @@ class PrejoinService
         }
         $raw = Str::random(48);
         $offer->forceFill(['prejoin_token_hash' => hash('sha256', $raw), 'prejoin_expires_at' => $offer->joining_date->copy()->addDays(30)->endOfDay()])->save();
-        $offer->loadMissing('application.candidate', 'application.opening');
         $tenant = $this->context->get();
-        Notification::route('mail', $offer->application->candidate->email)->notify(new PrejoinInviteNotification(
-            $tenant->name, $offer->application->opening->title, route('tenant.prejoin.show', ['tenant' => $tenant->slug, 'token' => $raw]), $offer->joining_date,
-        ));
         $this->audit->log('recruitment.prejoin_invited', $offer);
 
-        return $raw;
+        return route('tenant.prejoin.show', ['tenant' => $tenant->slug, 'token' => $raw]);
     }
 
     public function find(string $token): ?JobOffer

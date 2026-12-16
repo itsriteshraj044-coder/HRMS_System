@@ -8,8 +8,6 @@ use App\Models\Employee;
 use App\Models\JobApplication;
 use App\Models\JobOffer;
 use App\Models\JobOpening;
-use App\Notifications\Talent\OfferLetterNotification;
-use App\Notifications\Talent\PrejoinInviteNotification;
 use App\Services\Modules\ModuleManager;
 use App\Services\Talent\PrejoinService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -43,17 +41,13 @@ class PrejoinTest extends TestCase
         $this->actingAsMember($owner, $tenant)->post('/t/acme/recruitment/candidates', ['job_opening_id' => $opening->id, 'first_name' => 'Nina', 'email' => 'nina@example.test', 'source' => 'referral']);
         $app = $this->asTenant($tenant, fn () => JobApplication::firstOrFail());
         $this->post("/t/acme/recruitment/applications/{$app->public_id}/offers", ['currency' => 'INR', 'annual_salary' => '600000', 'joining_date' => today()->addWeeks(2)->toDateString(),
-            'expires_on' => today()->addWeek()->toDateString(), 'send' => '1']);
-        $offerUrl = null;
-        Notification::assertSentOnDemand(OfferLetterNotification::class, function ($n) use (&$offerUrl) { $offerUrl = $n->url; return true; });
+            'expires_on' => today()->addWeek()->toDateString(), 'send' => '1'])->assertSessionHas('share_link');
+        $offerUrl = session('share_link');
+        Notification::assertNothingSent(); // links are shared by HR, never emailed
         auth()->logout();
-        $this->post('/t/acme/offers/'.basename(parse_url($offerUrl, PHP_URL_PATH)), ['response' => 'accept'])->assertRedirect();
-        $url = null;
-        Notification::assertSentOnDemand(PrejoinInviteNotification::class, function ($n, $channels, $notifiable) use (&$url) {
-            $url = $n->url;
-
-            return $notifiable->routes['mail'] === 'nina@example.test';
-        });
+        // Accepting takes the candidate straight to their private pre-joining portal.
+        $url = $this->post('/t/acme/offers/'.basename(parse_url($offerUrl, PHP_URL_PATH)), ['response' => 'accept'])->headers->get('Location');
+        $this->assertStringContainsString('/t/acme/joining/', $url);
 
         return [$tenant, $owner, $app, basename(parse_url($url, PHP_URL_PATH))];
     }

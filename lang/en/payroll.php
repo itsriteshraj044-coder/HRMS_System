@@ -97,8 +97,6 @@ return [
     ],
     'mail' => [
         'subject' => 'Your payslip for :period is ready',
-        'line' => 'Your payslip for :period has been released. Sign in to view or download it.',
-        'action' => 'View payslip',
     ],
     'errors' => [
         'no_basic' => 'Configure a basic pay component first (Payroll → Salary components).',

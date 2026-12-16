@@ -111,13 +111,6 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
-
-        'platform_admins' => [
-            'provider' => 'platform_admins',
-            'table' => 'platform_password_reset_tokens',
-            'expire' => 60,
-            'throttle' => 60,
-        ],
     ],
 
     /*

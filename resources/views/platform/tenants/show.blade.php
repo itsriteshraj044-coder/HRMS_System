@@ -93,11 +93,18 @@
                 <a href="{{ route('platform.tenants.export', $tenant) }}" class="btn-secondary w-full"><i data-lucide="download" class="size-4"></i>{{ __('tenants.actions.export') }}</a>
             @endcan
 
-            @if ($owner && $owner->status === 'invited')
+            @if ($owner)
                 @can('tenants.invitations')
-                    <form method="POST" action="{{ route('platform.tenants.owner-invitation', $tenant) }}">@csrf
-                        <button class="btn-secondary w-full"><i data-lucide="mail" class="size-4"></i>{{ __('tenants.actions.resend_owner') }}</button>
-                    </form>
+                    <div>
+                        <button type="button" class="btn-secondary w-full" x-on:click="open = open === 'owner-password' ? null : 'owner-password'"><i data-lucide="key-round" class="size-4"></i>{{ __('tenants.actions.reset_owner_password') }}</button>
+                        <form method="POST" action="{{ route('platform.tenants.owner-password', $tenant) }}" class="mt-3 space-y-3" x-show="open === 'owner-password'" x-cloak novalidate>
+                            @csrf @method('PUT')
+                            <p class="text-xs text-ink-subtle">{{ __('tenants.owner_password_help', ['email' => $owner->user->email]) }}</p>
+                            <x-ui.input name="password" type="password" id="owner-new-password" :label="__('users.temp_password')" :hint="__('auth.password_hint')" autocomplete="new-password" required />
+                            <x-ui.input name="password_confirmation" type="password" id="owner-new-password-confirm" :label="__('users.temp_password_confirm')" autocomplete="new-password" required />
+                            <button class="btn-primary w-full">{{ __('tenants.actions.reset_owner_password') }}</button>
+                        </form>
+                    </div>
                 @endcan
             @endif
 

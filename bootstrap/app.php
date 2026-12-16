@@ -2,7 +2,7 @@
 
 use App\Http\Middleware\EnforceSubscriptionAccess;
 use App\Http\Middleware\EnsureModuleEnabled;
-use App\Http\Middleware\EnsurePlatformMfa;
+use App\Http\Middleware\EnsurePlatformPasswordChanged;
 use App\Http\Middleware\EnsureTenantMember;
 use App\Http\Middleware\IdentifyTenant;
 use App\Http\Middleware\MapTenantDomain;
@@ -40,7 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant' => IdentifyTenant::class,
             'tenant.member' => EnsureTenantMember::class,
             'area.guest' => RedirectIfAuthenticatedInArea::class,
-            'platform.mfa' => EnsurePlatformMfa::class,
+            'platform.password' => EnsurePlatformPasswordChanged::class,
             'platform.context' => PlatformContext::class,
             'module' => EnsureModuleEnabled::class,
             'subscription' => EnforceSubscriptionAccess::class,

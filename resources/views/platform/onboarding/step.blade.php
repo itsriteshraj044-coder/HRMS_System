@@ -102,7 +102,12 @@
                 <div class="grid gap-5 sm:grid-cols-2">
                     <x-ui.input name="owner_name" :label="__('onboarding.admin.name')" :value="$v('owner_name')" required autofocus />
                     <x-ui.input name="owner_email" type="email" :label="__('onboarding.admin.email')" :value="$v('owner_email')" required />
+                    <x-ui.input name="owner_password" type="password" :label="__('onboarding.admin.password')" :hint="__('onboarding.admin.password_hint')" autocomplete="new-password" />
+                    <x-ui.input name="owner_password_confirmation" type="password" :label="__('onboarding.admin.password_confirm')" autocomplete="new-password" />
                 </div>
+                @if (! empty($draft['owner_password_hash']))
+                    <p class="mt-3 text-xs text-ink-subtle">{{ __('onboarding.admin.password_saved') }}</p>
+                @endif
                 @break
 
             @case('modules')

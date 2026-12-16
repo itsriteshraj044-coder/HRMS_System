@@ -17,7 +17,6 @@
                             <td class="px-4 py-2.5">{{ $m->user->name }} <span class="text-ink-subtle">· {{ $m->user->email }}</span> @if ($m->is_owner)<span class="badge bg-brand/10 text-brand">{{ __('users.owner') }}</span>@endif</td>
                             <td class="px-4 py-2.5 text-ink-muted">{{ $m->roles->pluck('name')->implode(', ') }}</td>
                             <td class="px-4 py-2.5"><x-ui.status-badge :status="$m->status" /></td>
-                            <td class="hidden px-4 py-2.5 text-ink-muted md:table-cell">{{ $m->user->mfa_enabled_at ? '2FA ✓' : '—' }}</td>
                             <td class="hidden px-4 py-2.5 text-ink-muted md:table-cell">{{ $m->user->last_login_at?->diffForHumans() ?? __('users.never') }}</td>
                         </tr>
                     @endforeach

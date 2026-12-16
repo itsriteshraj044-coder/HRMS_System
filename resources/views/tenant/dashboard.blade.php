@@ -28,11 +28,8 @@
         <section class="card p-6">
             <h2 class="text-sm font-medium text-ink-muted">{{ __('dashboard.security') }}</h2>
             <p class="mt-3 flex items-start gap-2 text-sm">
-                @if ($user->hasMfaEnabled())
-                    <i data-lucide="shield-check" class="mt-0.5 size-4 shrink-0 text-success"></i>{{ __('dashboard.mfa_on') }}
-                @else
-                    <i data-lucide="circle-alert" class="mt-0.5 size-4 shrink-0 text-warning"></i>{{ __('dashboard.mfa_off') }}
-                @endif
+                <i data-lucide="key-round" class="mt-0.5 size-4 shrink-0 text-ink-subtle"></i>
+                {{ $user->password_changed_at ? __('account.password.last_changed', ['when' => $user->password_changed_at->diffForHumans()]) : __('account.password.never_changed') }}
             </p>
             <a href="{{ route('tenant.account.security') }}" class="mt-4 inline-flex text-sm font-medium text-brand hover:underline">{{ __('dashboard.review_security') }}</a>
         </section>

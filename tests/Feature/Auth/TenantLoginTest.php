@@ -5,10 +5,8 @@ namespace Tests\Feature\Auth;
 use App\Enums\TenantStatus;
 use App\Models\LoginEvent;
 use App\Models\TenantMembership;
-use App\Notifications\NewSignInNotification;
 use App\Services\Auth\AuthArea;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class TenantLoginTest extends TestCase
@@ -145,22 +143,22 @@ class TenantLoginTest extends TestCase
         $this->actingAsMember($user, $tenant)->get('/t/acme/login')->assertRedirect('/t/acme/dashboard');
     }
 
-    public function test_sign_in_from_a_new_device_sends_an_alert(): void
+    public function test_sign_in_from_a_new_device_is_recorded(): void
     {
-        Notification::fake();
         $tenant = $this->tenant(['slug' => 'acme']);
         $user = $this->member($tenant);
+        $newDevice = fn () => \App\Models\LoginEvent::withoutTenancy()->where('event', 'new_device')->where('account_id', $user->id)->count();
 
         $this->withHeader('User-Agent', 'Laptop Browser')->post('/t/acme/login', ['email' => $user->email, 'password' => self::PASSWORD]);
-        Notification::assertNothingSentTo($user); // first ever sign-in is not "new"
+        $this->assertSame(0, $newDevice()); // first ever sign-in is not "new"
         $this->post('/t/acme/logout');
 
         $this->withHeader('User-Agent', 'Laptop Browser')->post('/t/acme/login', ['email' => $user->email, 'password' => self::PASSWORD]);
-        Notification::assertNothingSentTo($user); // known device
+        $this->assertSame(0, $newDevice()); // known device
         $this->post('/t/acme/logout');
 
         $this->withHeader('User-Agent', 'Unknown Phone')->post('/t/acme/login', ['email' => $user->email, 'password' => self::PASSWORD]);
-        Notification::assertSentTo($user, NewSignInNotification::class);
+        $this->assertSame(1, $newDevice());
     }
 
     public function test_open_redirect_via_intended_url_is_ignored(): void

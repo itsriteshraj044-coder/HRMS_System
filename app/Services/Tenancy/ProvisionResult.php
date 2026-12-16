@@ -12,8 +12,5 @@ final class ProvisionResult
         public readonly Tenant $tenant,
         public readonly User $owner,
         public readonly TenantMembership $ownerMembership,
-        /** Raw invitation token. Email it; it is not stored anywhere. */
-        #[\SensitiveParameter]
-        public readonly string $invitationToken,
     ) {}
 }

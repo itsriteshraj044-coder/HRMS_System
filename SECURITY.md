@@ -21,21 +21,19 @@
 
 | Control | Implementation | Test |
 |---|---|---|
-| Identity separation | `users` (guard `web`) vs `platform_admins` (guard `platform`); separate reset brokers and tables | `PlatformAuthTest`, `PasswordResetTest` |
-| Tenant-bound sessions | A web login is bound to one tenant (`hrms.auth_tenant_id`); other tenants require their own sign-in | `TenantLoginTest`, `MfaTest` |
+| Identity separation | `users` (guard `web`) vs `platform_admins` (guard `platform`) | `PlatformAuthTest` |
+| Tenant-bound sessions | A web login is bound to one tenant (`hrms.auth_tenant_id`); other tenants require their own sign-in | `TenantLoginTest` |
 | Membership enforcement | `tenant.member` re-checks active membership and account on every request | `TenantLoginTest`, `MemberManagementTest` |
-| No enumeration | Identical errors for unknown email, wrong password, inactive account and missing membership; identical reset responses; dummy hash equalises timing | `TenantLoginTest`, `PasswordResetTest` |
-| Rate limiting | Per email+IP+tenant (5/min), per IP (20/min), reset email limiter | `LockoutTest` |
-| Account lockout | 5 failures (password or MFA) → 15 min lock, email alert, security event | `LockoutTest`, `MfaTest` |
-| Password policy | ≥12 chars, mixed case, number, symbol; optional HIBP k-anonymity check | `InvitationTest`, `SessionManagementTest` |
+| No enumeration | Identical errors for unknown email, wrong password, inactive account and missing membership; dummy hash equalises timing | `TenantLoginTest` |
+| Rate limiting | Per email+IP+tenant (5/min), per IP (20/min) | `LockoutTest` |
+| Account lockout | 5 failed passwords → 15 min lock, security event (no email is sent) | `LockoutTest` |
+| Password policy | ≥12 chars, mixed case, number, symbol; optional HIBP k-anonymity check | `MemberManagementTest`, `SessionManagementTest` |
 | Password hashing | bcrypt via Laravel `hashed` cast, rehash on login when needed | — |
-| MFA | RFC 6238 TOTP (verified against RFC vectors), ±1 step window, **replay protection**, encrypted secret, hashed single-use recovery codes shown once, never flashed to session | `TotpTest`, `MfaTest` |
-| Mandatory MFA | Always for platform staff; per-tenant policy for members; cannot be disabled while mandatory | `PlatformAuthTest`, `MfaTest` |
-| Password reset | Area-specific URLs; tenant links only for active members; reset clears lockout and revokes all sessions | `PasswordResetTest` |
-| Invitations | SHA-256-hashed, single-use, expiring, tenant-scoped tokens; row-locked acceptance; existing accounts must confirm their current password and can't be overwritten | `InvitationTest` |
+| Temporary passwords | No email or links: administrators set a temporary password (new member/owner/staff, or reset); `password_changed_at = NULL` forces a change before anything else (web) and blocks API tokens; resets unlock the account and revoke all sessions | `MemberManagementTest`, `StaffManagementTest`, `PlatformAuthTest` |
+| Admin password resets | Workspace admins can reset only members who belong to this workspace alone (accounts are shared across workspaces), never the owner or themselves; owners are reset by the platform; staff never reset themselves | `MemberManagementTest`, `StaffManagementTest` |
 | Session fixation | Session ID regenerated on login; invalidated on logout | — |
 | Session management | DB sessions record `user_id` / `platform_admin_id`; device list, revoke one, revoke others (password), revoke on password change, admin "sign out everywhere" | `SessionManagementTest` |
-| Suspicious activity | New-device sign-in email; login history (`login_events`) | `TenantLoginTest` |
+| Suspicious activity | New-device sign-ins recorded in the login history (`login_events`) | `TenantLoginTest` |
 | Open redirect | Post-login `url.intended` honoured only within the same area and tenant | `TenantLoginTest` |
 | Security headers | Nonce CSP (`frame-ancestors 'none'`, `object-src 'none'`, `form-action 'self'`), XFO DENY, nosniff, Referrer-Policy, Permissions-Policy, COOP, HSTS on HTTPS | `SecurityHeadersTest` |
 | Encrypted queue payloads | Notifications carrying tokens implement `ShouldBeEncrypted` | — |
@@ -51,22 +49,22 @@
 | Role editing | Only tenant-guard permission ids accepted (re-validated in the service); valid scopes only; Owner immutable; system roles undeletable; roles with members undeletable | `RoleManagementTest` |
 | Member editing | Only this tenant's roles; the Owner role is never assignable; the owner can't be suspended or lose the Owner role; no self-suspension | `MemberManagementTest` |
 | Cross-tenant ids | Roles and memberships from other tenants → 404 (scoped route-model binding) | `RoleManagementTest`, `MemberManagementTest` |
-| Audit | Role, member, MFA, password, policy and session actions are written to the append-only audit log | `RoleManagementTest`, `MemberManagementTest` |
+| Audit | Role, member, password and session actions are written to the append-only audit log | `RoleManagementTest`, `MemberManagementTest` |
 
 ### Platform administration (Phase 3)
 
 | Control | Implementation | Test |
 |---|---|---|
 | Platform permission matrix | Every panel route uses `can:<platform permission>`; 3 roles × 12 pages verified | `PlatformAccessTest` |
-| Explicit cross-tenant context | `platform.context` bypasses tenant scope only after `auth:platform` + MFA; child resources use `scopeBindings()` | `DomainManagementTest`, `TenantLifecycleTest` |
+| Explicit cross-tenant context | `platform.context` bypasses tenant scope only after `auth:platform` + forced password change; child resources use `scopeBindings()` | `DomainManagementTest`, `TenantLifecycleTest` |
 | No impersonation | Support access is requested (reason, 15–240 min), **approved by the client**, read-only, auto-expiring, revocable by either side, every view audited in the client's log | `SupportAccessTest` |
 | Destructive actions | Archive needs slug confirmation; permanent deletion needs archive age ≥ retention, slug + password re-auth; audit retained | `TenantLifecycleTest` |
 | Data export | Auto-discovered tenant tables only, secrets/tokens stripped, streamed, audited | `TenantLifecycleTest` |
-| Domain verification | DNS TXT proof (`hash_equals`), central/reserved/duplicate names rejected, no routing before verification + activation | `DomainManagementTest` |
+| Domain routing | No DNS ownership check (removed by design); central/reserved/duplicate names rejected; no routing before explicit activation by platform staff | `DomainManagementTest` |
 | Branding uploads | Raster only (no SVG), content-sniffed via finfo, size/dimension caps, random names on the private disk, served only from the recorded path with `nosniff` + `default-src 'none'` | `BrandingManagementTest` |
 | Delegated branding | Company Admins can change only fields the platform delegated; others are rejected; "powered by" is platform-only | `BrandingManagementTest` |
 | Template integrity | Industry config schema-validated (modules, roles, shift/midnight consistency) | `IndustryTemplateTest` |
-| Staff safeguards | Set-password links (no passwords sent), MFA on first sign-in, no self role/status changes, last active Super Admin protected, deactivation revokes sessions | `StaffManagementTest` |
+| Staff safeguards | Temporary password changed on first sign-in, no self role/status/password changes, last active Super Admin protected, deactivation revokes sessions | `StaffManagementTest` |
 | Ownership transfer | Active members of the same tenant only; inside a workspace only the actual owner, with password re-auth | `TenantLifecycleTest`, `TenantAdministrationTest` |
 | Client audit visibility | Tenant audit log is tenant-scoped; platform staff shown as "Platform support" | `TenantAdministrationTest` |
 
@@ -80,7 +78,9 @@
 - Not verified against MySQL or in a real browser yet (see PROGRESS.md).
 - Revoking a session row signs out every identity in that browser session.
 - "Remember me" isn't offered.
-- Email change and re-verification aren't built yet. Email ownership is proven by the invitation token.
+- The application sends no email and has no MFA. Email addresses are not verified, and temporary passwords must be
+  shared out of band by the administrator who set them.
+- Custom domains are not ownership-verified; platform staff must confirm a domain belongs to the client before adding it.
 
 ### Later phases (4–13)
 
@@ -107,7 +107,7 @@
 | Backup encryption | libsodium secretstream (XChaCha20-Poly1305, 64 KB authenticated chunks), key `HRMS_BACKUP_KEY` separate from `APP_KEY`; tampering and wrong keys fail closed; `hrms:backup-decrypt` for manual recovery |
 | Dependency audit | `php .tools/dependency-audit.php composer.lock` (Packagist advisories) and `npm audit`. Run 2026-12-12: 122 Composer packages, 0 affected; npm 0 vulnerabilities |
 | CSP reporting | `report-uri /csp-report` (CSRF-exempt, 30/min, logs directive + blocked origin without query strings); `upgrade-insecure-requests` on HTTPS |
-| API sign-in | `POST /auth/token` uses the web login rules (throttle, lockout, membership, `api.access`); MFA accounts must send `otp`; 10 req/min; oldest token rotated beyond 10 |
+| API sign-in | `POST /auth/token` uses the web login rules (throttle, lockout, membership, `api.access`); refused while the password is temporary; 10 req/min; oldest token rotated beyond 10 |
 | Webhooks | HTTPS only, private/loopback/reserved addresses refused at save and send time (DNS re-checked), no redirects, HMAC-SHA256 signature with timestamp, payload carries identifiers only, paused after 20 consecutive failures |
 | Messaging | Provider credentials encrypted per workspace; blank secret fields keep the stored value; members opt in per channel; daily SMS/WhatsApp cap; delivery log masks phone numbers |
 | Attendance policy | QR codes are HMAC-SHA256 of a 30-second window with a per-site encrypted secret; geofence rejects GPS accuracy worse than 200 m; IP ranges checked server-side |
@@ -120,7 +120,7 @@
 
 - Production: `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_DRIVER=database`,
   `SESSION_SECURE_COOKIE=true`, `SESSION_ENCRYPT=true` (recommended).
-- Never commit `.env`. Rotate `APP_KEY` only with a planned re-encryption (MFA secrets use it).
+- Never commit `.env`. Rotate `APP_KEY` only with a planned re-encryption (encrypted fields use it).
 - Keep `.env`, `storage/`, `vendor/` outside the web root (DEPLOYMENT.md).
 - Treat every `TenantContext::bypass()` / `withoutTenancy()` as security-sensitive in code review.
 

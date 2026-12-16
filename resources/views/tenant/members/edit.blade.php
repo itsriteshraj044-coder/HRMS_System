@@ -19,17 +19,25 @@
         <button type="submit" class="btn-primary">{{ __('users.actions.save_roles') }}</button>
     </form>
 
+    @if ($canResetPassword)
+        @can('users.manage')
+            <section class="card p-6" aria-labelledby="pw-reset-h">
+                <h2 id="pw-reset-h" class="font-semibold">{{ __('users.reset_password_title') }}</h2>
+                <p class="mt-1 text-sm text-ink-muted">{{ __('users.reset_password_help') }}</p>
+                <form method="POST" action="{{ route('tenant.members.password', $membership) }}" class="mt-4 grid max-w-2xl gap-4 sm:grid-cols-2" novalidate>
+                    @csrf @method('PUT')
+                    <x-ui.input name="password" type="password" id="member-new-password" :label="__('users.temp_password')" :hint="__('auth.password_hint')" autocomplete="new-password" required />
+                    <x-ui.input name="password_confirmation" type="password" id="member-new-password-confirm" :label="__('users.temp_password_confirm')" autocomplete="new-password" required />
+                    <div class="sm:col-span-2"><button type="submit" class="btn-primary"><i data-lucide="key-round" class="size-4"></i>{{ __('users.actions.reset_password') }}</button></div>
+                </form>
+            </section>
+        @endcan
+    @endif
+
     <section class="card p-6">
         <h2 class="font-semibold">{{ __('users.danger_zone') }}</h2>
         @error('membership') <p class="mt-2 text-sm text-danger">{{ $message }}</p> @enderror
         <div class="mt-4 flex flex-wrap gap-2">
-            @if ($membership->status === 'invited')
-                @can('users.invite')
-                    <form method="POST" action="{{ route('tenant.members.resend', $membership) }}">@csrf
-                        <button class="btn-secondary"><i data-lucide="mail" class="size-4"></i>{{ __('users.actions.resend') }}</button>
-                    </form>
-                @endcan
-            @endif
             @if ($membership->status === 'active' && ! $membership->is_owner && $membership->user_id !== auth()->id())
                 <form method="POST" action="{{ route('tenant.members.suspend', $membership) }}">@csrf
                     <button class="btn-secondary text-warning">{{ __('users.actions.suspend') }}</button>

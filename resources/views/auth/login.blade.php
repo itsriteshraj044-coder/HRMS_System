@@ -13,9 +13,7 @@
         <x-ui.input name="email" type="email" :label="__('auth.login.email')" autocomplete="username" required autofocus />
         <div class="space-y-1.5">
             <x-ui.input name="password" type="password" :label="__('auth.login.password')" autocomplete="current-password" required />
-            <div class="text-end">
-                <a href="{{ $area->route('password.request') }}" class="text-sm font-medium text-brand hover:underline">{{ __('auth.login.forgot') }}</a>
-            </div>
+            <p class="text-xs text-ink-subtle">{{ __('auth.login.forgot_help') }}</p>
         </div>
         <button type="submit" class="btn-primary w-full">{{ __('auth.login.submit') }}</button>
     </form>

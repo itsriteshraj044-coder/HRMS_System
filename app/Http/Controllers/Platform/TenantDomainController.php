@@ -19,8 +19,7 @@ class TenantDomainController extends Controller
     {
         return view('platform.tenants.domains', [
             'tenant' => $tenant,
-            'domains' => $tenant->domains()->orderByDesc('is_primary')->orderBy('domain')->get()->makeVisible('verification_token'),
-            'service' => $this->domains,
+            'domains' => $tenant->domains()->orderByDesc('is_primary')->orderBy('domain')->get(),
             'subdomainBase' => config('hrms.subdomain_base'),
             'pathUrl' => url(config('hrms.tenant_path_prefix').'/'.$tenant->slug),
         ]);
@@ -35,13 +34,6 @@ class TenantDomainController extends Controller
         $domain = $this->domains->add($tenant, $data['domain'], $data['type']);
 
         return back()->with('status', __('domains.added', ['domain' => $domain->domain]));
-    }
-
-    public function verify(Tenant $tenant, TenantDomain $domain): RedirectResponse
-    {
-        return $this->domains->verify($domain)
-            ? back()->with('status', __('domains.verified', ['domain' => $domain->domain]))
-            : back()->withErrors(['domain' => __('domains.errors.txt_not_found', ['host' => $this->domains->txtHost($domain)])]);
     }
 
     public function activate(Request $request, Tenant $tenant, TenantDomain $domain): RedirectResponse

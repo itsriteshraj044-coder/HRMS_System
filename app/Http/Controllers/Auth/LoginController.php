@@ -29,7 +29,6 @@ class LoginController extends Controller
 
         return match ($this->login->attempt($area, $data['email'], $data['password'], $request)) {
             LoginResult::Success => redirect()->to($this->intended($request, $area)),
-            LoginResult::MfaRequired => redirect()->to($area->route('mfa.challenge')),
             LoginResult::Throttled => back()->withInput($request->only('email'))->withErrors(['email' => __('auth.throttle_generic')]),
             LoginResult::Failed => back()->withInput($request->only('email'))->withErrors(['email' => __('auth.failed')]),
         };

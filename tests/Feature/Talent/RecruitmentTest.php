@@ -12,11 +12,9 @@ use App\Models\JobOffer;
 use App\Models\JobOpening;
 use App\Models\JobRequisition;
 use App\Notifications\Talent\InterviewScheduledNotification;
-use App\Notifications\Talent\OfferLetterNotification;
 use App\Services\Modules\ModuleManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\EmployeeHelpers;
@@ -158,17 +156,13 @@ class RecruitmentTest extends TestCase
         $this->post("/t/acme/recruitment/applications/{$app->public_id}/hire")->assertSessionHasErrors('action');
 
         $this->post("/t/acme/recruitment/applications/{$app->public_id}/offers", ['currency' => 'INR', 'annual_salary' => '1500000', 'joining_date' => today()->addMonth()->toDateString(),
-            'expires_on' => today()->addWeek()->toDateString(), 'terms' => 'Standard terms', 'send' => '1'])->assertSessionHasNoErrors();
+            'expires_on' => today()->addWeek()->toDateString(), 'terms' => 'Standard terms', 'send' => '1'])->assertSessionHasNoErrors()->assertSessionHas('share_link');
+        $url = session('share_link');
+        $this->get("/t/acme/recruitment/applications/{$app->public_id}")->assertOk()->assertSee(__('common.share_link_title'))->assertSee($url, false);
         $offer = $this->asTenant($tenant, fn () => JobOffer::firstOrFail());
         $this->assertSame('sent', $offer->status);
         $this->assertSame(150000000, $offer->annual_salary_minor);
         $this->assertSame('offer', $app->fresh()->stage);
-        $url = null;
-        Notification::assertSentTo(new AnonymousNotifiable, OfferLetterNotification::class, function ($n, $channels, $notifiable) use (&$url) {
-            $url = $n->url;
-
-            return $notifiable->routes['mail'] === 'ravi@example.test';
-        });
         $token = basename(parse_url($url, PHP_URL_PATH));
         $this->assertSame(hash('sha256', $token), $offer->token_hash);
 
@@ -176,7 +170,7 @@ class RecruitmentTest extends TestCase
         auth()->logout();
         $this->get('/t/acme/offers/'.str_repeat('x', 48))->assertOk()->assertSee(__('careers.offer_invalid'));
         $this->get('/t/acme/offers/'.$token)->assertOk()->assertSee('1,500,000.00', false);
-        $this->post('/t/acme/offers/'.$token, ['response' => 'accept'])->assertRedirect('/t/acme/careers');
+        $this->assertStringContainsString('/t/acme/joining/', $this->post('/t/acme/offers/'.$token, ['response' => 'accept'])->assertRedirect()->headers->get('Location'));
         $this->assertSame('accepted', $offer->fresh()->status);
         $this->assertNull($offer->fresh()->token_hash);
         $this->post('/t/acme/offers/'.$token, ['response' => 'decline'])->assertNotFound();
@@ -200,10 +194,10 @@ class RecruitmentTest extends TestCase
         $o = $this->opening($tenant);
         $this->actingAsMember($owner, $tenant)->post('/t/acme/recruitment/candidates', ['job_opening_id' => $o->id, 'first_name' => 'Zed', 'email' => 'zed@example.test', 'source' => 'agency']);
         $app = $this->asTenant($tenant, fn () => JobApplication::firstOrFail());
-        $this->post("/t/acme/recruitment/applications/{$app->public_id}/offers", ['currency' => 'INR', 'annual_salary' => '100', 'joining_date' => today()->toDateString(), 'expires_on' => today()->toDateString(), 'send' => '1']);
+        $this->post("/t/acme/recruitment/applications/{$app->public_id}/offers", ['currency' => 'INR', 'annual_salary' => '100', 'joining_date' => today()->toDateString(), 'expires_on' => today()->toDateString(), 'send' => '1'])->assertSessionHas('share_link');
         $offer = $this->asTenant($tenant, fn () => JobOffer::firstOrFail());
-        $url = null;
-        Notification::assertSentOnDemand(OfferLetterNotification::class, function ($n) use (&$url) { $url = $n->url; return true; });
+        $url = session('share_link');
+        $this->get("/t/acme/recruitment/applications/{$app->public_id}")->assertOk()->assertSee(__('common.share_link_title'))->assertSee($url, false);
         $token = basename(parse_url($url, PHP_URL_PATH));
 
         $this->travel(2)->days();

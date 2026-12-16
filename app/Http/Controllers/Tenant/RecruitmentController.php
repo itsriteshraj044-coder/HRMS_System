@@ -194,7 +194,9 @@ class RecruitmentController extends Controller
             'joining_date' => $v['joining_date'], 'expires_on' => $v['expires_on'], 'terms' => $v['terms'] ?? null,
         ], $request->user());
         if ($request->boolean('send')) {
-            $this->recruitment->sendOffer($offer, $request->user());
+            $link = $this->recruitment->sendOffer($offer, $request->user());
+
+            return back()->with('status', __('recruitment.offer_send'))->with('share_link', $link);
         }
 
         return back()->with('status', __('recruitment.offer_saved'));
@@ -203,9 +205,14 @@ class RecruitmentController extends Controller
     public function offerAction(Request $request, JobOffer $offer): RedirectResponse
     {
         $v = $request->validate(['action' => ['required', Rule::in(['send', 'withdraw'])]]);
-        $v['action'] === 'send' ? $this->recruitment->sendOffer($offer, $request->user()) : $this->recruitment->withdrawOffer($offer, $request->user());
+        if ($v['action'] === 'send') {
+            $link = $this->recruitment->sendOffer($offer, $request->user());
 
-        return back()->with('status', __('recruitment.offer_'.$v['action']));
+            return back()->with('status', __('recruitment.offer_send'))->with('share_link', $link);
+        }
+        $this->recruitment->withdrawOffer($offer, $request->user());
+
+        return back()->with('status', __('recruitment.offer_withdraw'));
     }
 
     public function hire(Request $request, JobApplication $application): RedirectResponse

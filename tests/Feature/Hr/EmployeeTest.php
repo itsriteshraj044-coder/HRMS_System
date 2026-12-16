@@ -159,15 +159,17 @@ class EmployeeTest extends TestCase
 
     public function test_invite_gives_employee_sign_in_access(): void
     {
-        Notification::fake();
         $result = $this->provision(['slug' => 'acme']);
         $owner = $this->owner($result);
         $e = $this->employee($result->tenant, ['work_email' => 'neo@acme.test']);
 
-        $this->actingAsMember($owner, $result->tenant)->post("/t/acme/employees/{$e->public_id}/invite")->assertSessionHasNoErrors();
+        $this->actingAsMember($owner, $result->tenant)->post("/t/acme/employees/{$e->public_id}/invite")->assertSessionHasErrors('password');
+        $this->post("/t/acme/employees/{$e->public_id}/invite", ['password' => 'Neo-Temp-Pass-1!', 'password_confirmation' => 'Neo-Temp-Pass-1!'])->assertSessionHasNoErrors();
         $e->refresh();
         $this->assertNotNull($e->user_id);
         $this->assertSame('neo@acme.test', $e->user->email);
+        $this->assertTrue($e->user->mustChangePassword());
+        $this->assertSame('active', $e->user->membershipFor($result->tenant)->status);
         $this->post("/t/acme/employees/{$e->public_id}/invite")->assertSessionHasErrors('action');
     }
 

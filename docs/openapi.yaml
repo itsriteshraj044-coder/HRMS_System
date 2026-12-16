@@ -117,8 +117,8 @@ paths:
       security: []
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [email, password, device_name], properties: { email: { type: string }, password: { type: string }, device_name: { type: string }, otp: { type: string }, access: { type: string, enum: [read, write] } } } } }
-      responses: { "201": { description: Token issued }, "401": { description: Invalid credentials or MFA code required (mfa_required true) }, "429": { description: Too many attempts } }
+        content: { application/json: { schema: { type: object, required: [email, password, device_name], properties: { email: { type: string }, password: { type: string }, device_name: { type: string }, access: { type: string, enum: [read, write] } } } } }
+      responses: { "201": { description: Token issued }, "401": { description: Invalid credentials }, "403": { description: No API access, or a temporary password must be changed first (password_change_required true) }, "429": { description: Too many attempts } }
     delete: { summary: Revoke the current token, responses: { "200": { description: OK } } }
   /devices:
     post:

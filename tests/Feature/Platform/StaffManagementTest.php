@@ -3,9 +3,8 @@
 namespace Tests\Feature\Platform;
 
 use App\Models\PlatformAdmin;
-use App\Notifications\PlatformStaffInvitationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class StaffManagementTest extends TestCase
@@ -14,29 +13,38 @@ class StaffManagementTest extends TestCase
 
     protected bool $seed = true;
 
-    public function test_new_staff_set_their_own_password_and_must_enrol_mfa(): void
+    public function test_new_staff_get_a_temporary_password_they_must_change(): void
     {
-        Notification::fake();
         $this->actingAs($this->platformAdmin(), 'platform')
-            ->post('/platform/staff', ['name' => 'Sam Support', 'email' => 'Sam@Platform.test', 'role' => 'support_admin'])
+            ->post('/platform/staff', ['name' => 'Sam Support', 'email' => 'Sam@Platform.test', 'role' => 'support_admin',
+                'password' => 'Sam-Temp-Pass-1!', 'password_confirmation' => 'Sam-Temp-Pass-1!'])
             ->assertSessionHasNoErrors();
 
         $sam = PlatformAdmin::where('email', 'sam@platform.test')->firstOrFail();
         $this->assertTrue($sam->hasPlatformPermission('tenants.view'));
         $this->assertFalse($sam->hasPlatformPermission('tenants.create'));
-
-        $token = null;
-        Notification::assertSentTo($sam, PlatformStaffInvitationNotification::class, function ($n) use (&$token, $sam) {
-            $token = $n->token;
-
-            return str_contains($n->url($sam), '/platform/reset-password/');
-        });
+        $this->assertTrue($sam->mustChangePassword());
 
         $this->post('/platform/logout');
-        $this->post('/platform/reset-password', ['token' => $token, 'email' => $sam->email, 'password' => 'Sam-Strong-Pass-1!', 'password_confirmation' => 'Sam-Strong-Pass-1!'])
-            ->assertRedirect('/platform/login');
-        $this->post('/platform/login', ['email' => $sam->email, 'password' => 'Sam-Strong-Pass-1!'])->assertRedirect('/platform');
-        $this->get('/platform')->assertRedirect('/platform/account/mfa');
+        $this->post('/platform/login', ['email' => $sam->email, 'password' => 'Sam-Temp-Pass-1!'])->assertRedirect('/platform');
+        $this->get('/platform')->assertRedirect('/platform/account/security');
+    }
+
+    public function test_staff_password_reset_by_another_admin(): void
+    {
+        $me = $this->platformAdmin();
+        $other = $this->platformAdmin('support_admin');
+        $pw = ['password' => 'Reset-Temp-Pass-2!', 'password_confirmation' => 'Reset-Temp-Pass-2!'];
+
+        $this->actingAs($me, 'platform');
+        $this->get('/platform/staff')->assertOk()->assertSee(__('staff.reset_password'))->assertSee(__('staff.password_own'));
+        $this->get('/platform/tenants')->assertOk();
+        $this->put("/platform/staff/{$other->id}/password", $pw)->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('Reset-Temp-Pass-2!', $other->fresh()->password));
+        $this->assertTrue($other->fresh()->mustChangePassword());
+
+        $this->put("/platform/staff/{$me->id}/password", $pw)->assertSessionHasErrors('staff');
+        $this->assertFalse($me->fresh()->mustChangePassword());
     }
 
     public function test_cannot_change_self_and_last_super_admin_is_protected(): void

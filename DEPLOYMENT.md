@@ -57,7 +57,7 @@ Open `https://your-domain/install`:
 1. **Server check** — PHP version, extensions, writable folders. Fix anything red in the hosting panel and reload.
 2. **Database** — enter the details from step 2. The connection is tested, written to `.env`, tables are created and the
    module/permission catalogue is installed (can take up to a minute).
-3. **Settings & first Super Admin** — product name, site URL, main domain, sender email, and the Super Admin account
+3. **Settings & first Super Admin** — product name, site URL, main domain, and the Super Admin account
    (strong password required).
 
 The installer then writes `storage/app/installed.json` and every `/install` URL returns 404. It also sets
@@ -67,7 +67,7 @@ The installer then writes `storage/app/installed.json` and every `/install` URL 
 
 ```bash
 cd ~/hrms
-cp .env.example .env            # then edit DB_*, APP_URL, HRMS_CENTRAL_DOMAINS, MAIL_*
+cp .env.example .env            # then edit DB_*, APP_URL, HRMS_CENTRAL_DOMAINS
 echo "HRMS_INSTALLED=true" >> .env
 php artisan key:generate --force
 php artisan migrate --force
@@ -84,14 +84,6 @@ HRMS_CENTRAL_DOMAINS=hrms.example.com,www.hrms.example.com
 # HRMS_SUBDOMAIN_BASE=example.com     # only with wildcard DNS + wildcard SSL
 SESSION_SECURE_COOKIE=true
 SESSION_ENCRYPT=true
-
-MAIL_MAILER=smtp
-MAIL_HOST=smtp.hostinger.com
-MAIL_PORT=465
-MAIL_SCHEME=smtps
-MAIL_USERNAME=...
-MAIL_PASSWORD=...
-MAIL_FROM_ADDRESS=no-reply@example.com
 
 # Backups (defaults shown)
 HRMS_BACKUP_RETENTION_DAYS=14
@@ -113,15 +105,17 @@ HRMS_CSP_REPORT_STRICT=false
 * * * * * cd /home/<user>/hrms && php artisan schedule:run >> /dev/null 2>&1
 ```
 
-The scheduler runs everything in bounded jobs: queue draining (`queue:work --stop-when-empty --max-time=50`, so emails are
-sent), daily billing lifecycle (02:00), hourly attendance day close, hourly helpdesk SLA / compliance reminders and
+The scheduler runs everything in bounded jobs: queue draining (`queue:work --stop-when-empty --max-time=50`, so queued notifications
+and webhooks are delivered), daily billing lifecycle (02:00), hourly attendance day close, hourly helpdesk SLA / compliance reminders and
 approval escalations, webhook retries (every 5 minutes), daily candidate-retention purge (03:10), daily
-backups (01:30) and a heartbeat. **Without this cron entry no email is sent and no backup is taken.** On some hosts the
+backups (01:30) and a heartbeat. **Without this cron entry queued notifications are not delivered and no backup is taken.** On some hosts the
 PHP binary is e.g. `/usr/bin/php8.3` — use the path shown in the hosting panel.
 
 ## 7. First sign-in and checks
 
-1. Sign in at `https://<host>/platform/login`. MFA enrolment (authenticator app) is enforced for platform staff.
+1. Sign in at `https://<host>/platform/login`. The application sends no email: new members, owners and staff get a
+   temporary password from an administrator and must change it on first sign-in; forgotten passwords are reset by an
+   administrator (members → workspace admin, owners → Super Admin → Workspaces, staff → Super Admin → Staff).
 2. Super Admin → **System & backups**: every health check should be green once cron has run for a minute. The same checks
    run from SSH with `php artisan hrms:doctor` (exit code 1 when something is wrong).
 3. Create a plan (Commercial → Plans) and onboard the first client (Clients → Onboard a client).
@@ -131,8 +125,8 @@ PHP binary is e.g. `/usr/bin/php8.3` — use the path shown in the hosting panel
 - **Path-based (default):** `https://hrms.example.com/t/{company}` — no DNS changes per client.
 - **Custom domain** (`hr.client.com`): the client creates a CNAME/A record to your hosting; you add the domain in
   hPanel/cPanel as an addon/parked domain on the same document root and enable SSL (AutoSSL / Let's Encrypt); then in
-  Super Admin → Workspaces → (client) → Domains, publish the shown TXT record (`_hrms-verify.<domain>`), click
-  **Check DNS now**, then **Activate**. The application does not configure DNS or certificates itself.
+  Super Admin → Workspaces → (client) → Domains, add the domain and click **Activate** (there is no DNS ownership
+  check — only add domains you have confirmed belong to the client). The application does not configure DNS or certificates itself.
 - **Subdomains** need wildcard DNS and a wildcard certificate (often unavailable on shared plans).
 - The REST API is served at `/api/v1/t/{company}/…` on any of these hosts (see API.md).
 - The PWA service worker (`/sw.js`) requires HTTPS.
@@ -174,7 +168,7 @@ hosting panel's terminal or a one-off cron entry.
 | Every page 404 on the main domain | Add the host to `HRMS_CENTRAL_DOMAINS` (unknown hosts are rejected by design) |
 | CSS/JS missing | `public/build` wasn't uploaded — run `npm run build` locally and upload it |
 | `could not find driver` | Enable `pdo_mysql` in the PHP configuration |
-| Emails never arrive | Cron missing (System page → "Cron / scheduler" is red), or wrong `MAIL_*` settings; check `failed_jobs` |
+| Notifications / webhooks are delayed | Cron missing (System page → "Cron / scheduler" is red); check `failed_jobs` |
 | "Recent database backup" warning | Cron not running at 01:30, or `storage/app/backups` not writable |
 | Installer database step times out | Raise `max_execution_time` temporarily, or use the SSH install path |
 | API returns 401 | Token expired/revoked, used on a different workspace, or the member was suspended |

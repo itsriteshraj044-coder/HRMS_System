@@ -1,13 +1,8 @@
 <?php
 
-use App\Http\Controllers\Account\MfaController;
 use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\SessionController;
-use App\Http\Controllers\Auth\InvitationController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Auth\MfaChallengeController;
-use App\Http\Controllers\Auth\NewPasswordController;
-use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\CareersController;
 use App\Http\Controllers\Tenant\AttendanceController;
 use App\Http\Controllers\Tenant\AuditLogController;
@@ -89,12 +84,6 @@ Route::prefix(config('hrms.tenant_path_prefix').'/{tenant}')
         Route::middleware('area.guest')->group(function () {
             Route::get('login', [LoginController::class, 'create'])->name('login');
             Route::post('login', [LoginController::class, 'store'])->middleware('throttle:auth')->name('login.store');
-            Route::get('mfa', [MfaChallengeController::class, 'create'])->name('mfa.challenge');
-            Route::post('mfa', [MfaChallengeController::class, 'store'])->middleware('throttle:auth')->name('mfa.verify');
-            Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
-            Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:auth-email')->name('password.email');
-            Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
-            Route::post('reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:auth-email')->name('password.update');
         });
 
         // Public career page and candidate offer response (no sign-in; recruitment module only).
@@ -108,10 +97,6 @@ Route::prefix(config('hrms.tenant_path_prefix').'/{tenant}')
         Route::post('joining/{token}/documents', [PrejoinController::class, 'upload'])->middleware('throttle:30,1')->name('prejoin.upload');
         Route::delete('joining/{token}/documents/{id}', [PrejoinController::class, 'removeDocument'])->whereNumber('id')->middleware('throttle:30,1')->name('prejoin.remove');
 
-        // Invitation acceptance works whether or not someone is signed in.
-        Route::get('invitation/{token}', [InvitationController::class, 'show'])->name('invitation.show');
-        Route::post('invitation/{token}', [InvitationController::class, 'store'])->middleware('throttle:auth')->name('invitation.accept');
-
         Route::middleware(['auth:web', 'tenant.member', 'subscription'])->group(function () {
             Route::post('logout', [LoginController::class, 'destroy'])->name('logout');
             Route::get('dashboard', DashboardController::class)->name('dashboard');
@@ -119,22 +104,18 @@ Route::prefix(config('hrms.tenant_path_prefix').'/{tenant}')
             // My account
             Route::get('account/security', [SecurityController::class, 'show'])->name('account.security');
             Route::put('account/password', [SecurityController::class, 'updatePassword'])->middleware('throttle:auth')->name('account.password');
-            Route::get('account/mfa', [MfaController::class, 'create'])->name('account.mfa.create');
-            Route::post('account/mfa', [MfaController::class, 'store'])->middleware('throttle:auth')->name('account.mfa.store');
-            Route::delete('account/mfa', [MfaController::class, 'destroy'])->middleware('throttle:auth')->name('account.mfa.destroy');
-            Route::post('account/mfa/recovery-codes', [MfaController::class, 'regenerate'])->middleware('throttle:auth')->name('account.mfa.recovery');
             Route::delete('account/sessions/others', [SessionController::class, 'destroyOthers'])->middleware('throttle:auth')->name('account.sessions.others');
             Route::delete('account/sessions/{session}', [SessionController::class, 'destroy'])->name('account.sessions.destroy');
 
             // Administration: members
             Route::get('members', [MemberController::class, 'index'])->middleware('can:users.view')->name('members.index');
-            Route::get('members/invite', [MemberController::class, 'create'])->middleware('can:users.invite')->name('members.create');
+            Route::get('members/create', [MemberController::class, 'create'])->middleware('can:users.invite')->name('members.create');
             Route::post('members', [MemberController::class, 'store'])->middleware('can:users.invite')->name('members.store');
             Route::get('members/{membership}/edit', [MemberController::class, 'edit'])->middleware('can:users.manage')->name('members.edit');
             Route::put('members/{membership}/roles', [MemberController::class, 'updateRoles'])->middleware('can:users.manage')->name('members.roles');
             Route::post('members/{membership}/suspend', [MemberController::class, 'suspend'])->middleware('can:users.manage')->name('members.suspend');
             Route::post('members/{membership}/reactivate', [MemberController::class, 'reactivate'])->middleware('can:users.manage')->name('members.reactivate');
-            Route::post('members/{membership}/resend-invitation', [MemberController::class, 'resendInvitation'])->middleware('can:users.invite')->name('members.resend');
+            Route::put('members/{membership}/password', [MemberController::class, 'resetPassword'])->middleware(['can:users.manage', 'throttle:auth'])->name('members.password');
             Route::delete('members/{membership}/sessions', [MemberController::class, 'revokeSessions'])->middleware('can:sessions.manage')->name('members.sessions');
 
             // Administration: roles & permission matrix
@@ -146,9 +127,8 @@ Route::prefix(config('hrms.tenant_path_prefix').'/{tenant}')
             Route::put('roles/{role}', [RoleController::class, 'update'])->middleware('can:roles.manage')->name('roles.update');
             Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware('can:roles.manage')->name('roles.destroy');
 
-            // Administration: company security policy + support access approvals
+            // Administration: security (support access approvals) + integrations
             Route::get('settings/security', [SecuritySettingsController::class, 'edit'])->middleware('can:company.settings.manage')->name('settings.security');
-            Route::put('settings/security', [SecuritySettingsController::class, 'update'])->middleware('can:company.settings.manage')->name('settings.security.update');
             Route::middleware('can:company.settings.manage')->group(function () {
                 Route::get('settings/integrations', [IntegrationsController::class, 'index'])->name('settings.integrations');
                 Route::put('settings/integrations/channels/{channel}', [IntegrationsController::class, 'saveChannel'])->whereIn('channel', ['sms', 'whatsapp', 'push'])->name('settings.integrations.channel');

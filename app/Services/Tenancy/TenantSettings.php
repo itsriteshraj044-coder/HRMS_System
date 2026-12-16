@@ -33,9 +33,4 @@ class TenantSettings
             $row->save();
         });
     }
-
-    public function requiresMfa(Tenant $tenant): bool
-    {
-        return (bool) $this->get($tenant, 'security', 'require_mfa', false);
-    }
 }

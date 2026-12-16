@@ -4,10 +4,9 @@ namespace App\Notifications\Hr;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-/** The payslip is ready. The email carries a link only — never amounts. */
+/** The payslip is ready (in-app). Carries a link only — never amounts. */
 class PayslipAvailableNotification extends Notification implements ShouldQueue
 {
     use Queueable;
@@ -21,16 +20,7 @@ class PayslipAvailableNotification extends Notification implements ShouldQueue
 
     public function via(object $notifiable): array
     {
-        return ['mail', 'database'];
-    }
-
-    public function toMail(object $notifiable): MailMessage
-    {
-        return (new MailMessage)
-            ->subject(__('payroll.mail.subject', ['period' => $this->period]))
-            ->greeting(__('mail.greeting', ['name' => $notifiable->name]))
-            ->line(__('payroll.mail.line', ['period' => $this->period]))
-            ->action(__('payroll.mail.action'), $this->url);
+        return ['database'];
     }
 
     public function toArray(object $notifiable): array

@@ -14,7 +14,7 @@
                 @error('membership') <p class="text-sm text-danger">{{ $message }}</p> @enderror
             </div>
             <p class="rounded-lg bg-warning/5 px-3 py-2 text-sm text-warning">{{ __('ownership.warning') }}</p>
-            <x-ui.input name="password" type="password" :label="__('account.mfa.confirm_password')" autocomplete="current-password" required />
+            <x-ui.input name="password" type="password" :label="__('account.password.current')" autocomplete="current-password" required />
             <button class="btn-primary">{{ __('tenants.actions.transfer') }}</button>
         </form>
     @endif

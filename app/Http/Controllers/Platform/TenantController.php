@@ -9,7 +9,6 @@ use App\Models\Industry;
 use App\Models\SupportAccessGrant;
 use App\Models\Tenant;
 use App\Models\TenantMembership;
-use App\Notifications\TenantInvitationNotification;
 use App\Services\Audit\AuditLogger;
 use App\Services\Modules\ModuleManager;
 use App\Services\Support\SupportAccessService;
@@ -164,17 +163,13 @@ class TenantController extends Controller
         return back()->with('status', __('tenants.ownership_transferred'));
     }
 
-    public function resendOwnerInvitation(Tenant $tenant, TenantProvisioner $provisioner, AuditLogger $audit): RedirectResponse
+    public function resetOwnerPassword(Request $request, Tenant $tenant, TenantProvisioner $provisioner, AuditLogger $audit): RedirectResponse
     {
-        $owner = TenantMembership::query()->where('tenant_id', $tenant->id)->where('is_owner', true)->with('user')->firstOrFail();
-        if ($owner->status !== TenantMembership::STATUS_INVITED) {
-            throw ValidationException::withMessages(['owner' => __('users.errors.not_invited')]);
-        }
+        $data = $request->validate(['password' => ['required', 'confirmed', \Illuminate\Validation\Rules\Password::defaults()]]);
 
-        $token = $provisioner->issueInvitation($tenant, $owner, $owner->user->email);
-        $owner->user->notify(new TenantInvitationNotification($tenant, $token));
-        $audit->log('tenant.owner_invitation_resent', $tenant, tenant: $tenant, new: ['email' => $owner->user->email]);
+        $user = $provisioner->resetOwnerPassword($tenant, $data['password']);
+        $audit->log('tenant.owner_password_reset', $tenant, tenant: $tenant, new: ['email' => $user->email]);
 
-        return back()->with('status', __('users.invitation_resent'));
+        return back()->with('status', __('tenants.owner_password_reset'));
     }
 }

@@ -11,7 +11,6 @@ use App\Models\UserPreference;
 use App\Models\Webhook;
 use App\Models\WebhookDelivery;
 use App\Notifications\InfoNotification;
-use App\Services\Auth\Totp;
 use App\Services\Integrations\WebhookService;
 use App\Services\Modules\ModuleManager;
 use App\Services\Notifications\MessagingChannels;
@@ -37,7 +36,7 @@ class IntegrationsApiTest extends TestCase
         return [$tenant, $this->owner($result), $empUser, $emp];
     }
 
-    public function test_api_token_sign_in_with_mfa_and_write_endpoints(): void
+    public function test_api_token_sign_in_and_write_endpoints(): void
     {
         [$tenant, , $empUser] = $this->setupTenant();
         $this->postJson('/api/v1/t/acme/auth/token', ['email' => $empUser->email, 'password' => 'wrong-password', 'device_name' => 'Pixel'])->assertUnauthorized();
@@ -77,12 +76,12 @@ class IntegrationsApiTest extends TestCase
         $this->withToken($token)->getJson('/api/v1/t/acme/me')->assertUnauthorized();
         $this->assertSame(0, $this->asTenant($tenant, fn () => PushDevice::count()), 'Devices of a revoked token are removed');
 
-        // MFA accounts must send the code.
-        $secret = app(Totp::class)->generateSecret();
-        $empUser->forceFill(['mfa_secret' => $secret, 'mfa_enabled_at' => now()])->save();
+        // Accounts still on an administrator-set temporary password get no token.
+        $empUser->forceFill(['password_changed_at' => null])->save();
         $this->postJson('/api/v1/t/acme/auth/token', ['email' => $empUser->email, 'password' => self::PASSWORD, 'device_name' => 'Pixel'])
-            ->assertUnauthorized()->assertJsonPath('mfa_required', true);
-        $this->postJson('/api/v1/t/acme/auth/token', ['email' => $empUser->email, 'password' => self::PASSWORD, 'device_name' => 'Pixel', 'otp' => app(Totp::class)->codeAt($secret, app(Totp::class)->timestep())])->assertCreated();
+            ->assertForbidden()->assertJsonPath('password_change_required', true);
+        $empUser->forceFill(['password_changed_at' => now()])->save();
+        $this->postJson('/api/v1/t/acme/auth/token', ['email' => $empUser->email, 'password' => self::PASSWORD, 'device_name' => 'Pixel'])->assertCreated();
     }
 
     public function test_webhooks_are_signed_ssrf_safe_and_retried(): void

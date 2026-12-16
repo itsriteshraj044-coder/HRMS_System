@@ -7,11 +7,11 @@ Legend: ✅ implemented and tested · 🟡 foundation in place (service/data, UI
 |---|---|
 | Multi-tenant isolation (fail-closed scope, write guards) | ✅ |
 | Path-based workspaces `/t/{slug}` | ✅ |
-| Custom domain / subdomain management with DNS TXT verification | ✅ (DNS/SSL configured by the operator in the host panel) |
+| Custom domain / subdomain management (no DNS ownership check; operator activates) | ✅ (DNS/SSL configured by the operator in the host panel) |
 | Workspace lifecycle: suspend, reactivate, archive, restore, permanent deletion after retention | ✅ |
 | 10-step client onboarding wizard | ✅ |
 | Workspace data export (JSON) | ✅ |
-| Ownership transfer, resend owner invitation | ✅ |
+| Ownership transfer, reset owner password | ✅ |
 | Industry templates (38) with editor: create, duplicate, deactivate, delete unused | ✅ |
 | Module catalogue (40) with dependencies, per-tenant toggles and plan-driven entitlements | ✅ |
 | White-label branding editor: colours, text, terminology, module names, logos/favicon/images, delegation to Company Admin | ✅ |
@@ -24,16 +24,13 @@ Legend: ✅ implemented and tested · 🟡 foundation in place (service/data, UI
 |---|---|
 | Tenant sign-in (branded, per workspace, tenant-bound session) | ✅ |
 | Platform (Super Admin) sign-in, separate guard | ✅ |
-| Invitation acceptance (new and existing accounts) | ✅ |
-| Password reset (per area) | ✅ |
-| TOTP two-factor authentication with recovery codes | ✅ |
-| Mandatory MFA for platform staff; optional company-wide policy | ✅ |
+| Administrator-set temporary passwords, forced change on first sign-in | ✅ |
+| Password reset by an administrator (no email) | ✅ |
 | Rate limiting and account lockout with alerts | ✅ |
 | Sign-in history and new-device alerts | ✅ |
 | Device / session list and revocation | ✅ |
 | Password change (revokes other sessions) | ✅ |
 | Security headers and nonce-based CSP | ✅ |
-| Email change with re-verification | ⬜ (5/12) |
 | Time-boxed, client-approved, read-only support access | ✅ |
 
 ## Access control
@@ -44,7 +41,7 @@ Legend: ✅ implemented and tested · 🟡 foundation in place (service/data, UI
 | Custom tenant roles with visual permission matrix and data scopes | ✅ |
 | Backend enforcement (`can:`), permission-aware navigation | ✅ |
 | Data-scope resolution (own/team/department/branch/all) | ✅ resolution · ⬜ record-level policies as modules ship (5+) |
-| Member management (invite, roles, suspend, reactivate, sign out everywhere) | ✅ |
+| Member management (add with temporary password, reset password, roles, suspend, reactivate, sign out everywhere) | ✅ |
 | Platform staff management (add, role, deactivate, resend link) | ✅ · custom platform roles ⬜ |
 
 ## Commercial
@@ -64,7 +61,7 @@ Legend: ✅ implemented and tested · 🟡 foundation in place (service/data, UI
 | Area | Status | Notes |
 |---|---|---|
 | Organisation (branches, departments, designations, grades, cost centres, legal entities, business units), org chart | ✅ | |
-| Employee records, encrypted identity/bank fields, history, education & experience, CSV/XLSX import/export, portal invitation | ✅ | |
+| Employee records, encrypted identity/bank fields, history, education & experience, CSV/XLSX import/export, portal sign-in access | ✅ | |
 | Record-level data scopes (own/team/department/branch/all) | ✅ | Applied across modules, API and reports |
 | Attendance (web punch, regularisation, night shifts, day close), shifts & rosters, holidays | ✅ | Punch policy: open / site (IP ranges or GPS geofence) / rotating QR kiosk; biometric CSV/XLSX import; overtime minimum + rounding |
 | Leave types, accrual, carry-forward, half days, approvals, balances | ✅ | |
@@ -85,8 +82,8 @@ Legend: ✅ implemented and tested · 🟡 foundation in place (service/data, UI
 | HR letters (templates, requests, numbered PDF) | ✅ | |
 | Standard reports, employee report builder (saved, CSV), HR analytics | ✅ | Dashboard builder: drag-and-drop order, card widths, workspace default layout |
 | ESS / MSS portals | ✅ | |
-| Notification centre (in-app + email, per-category preferences) | ✅ | Optional SMS (Twilio / MSG91 / own gateway), WhatsApp (Twilio / Meta Cloud API template), push (FCM); per-member opt-in, daily cap, delivery log |
-| REST API v1 (Sanctum, workspace-bound tokens), OpenAPI | ✅ | Token sign-in for apps (MFA-aware), push devices, writes for leave, punch, approvals, expenses, timesheets, tickets, documents; signed outbound webhooks |
+| Notification centre (in-app only; no email) | ✅ | Optional SMS (Twilio / MSG91 / own gateway), WhatsApp (Twilio / Meta Cloud API template), push (FCM); per-member opt-in, daily cap, delivery log |
+| REST API v1 (Sanctum, workspace-bound tokens), OpenAPI | ✅ | Token sign-in for apps, push devices, writes for leave, punch, approvals, expenses, timesheets, tickets, documents; signed outbound webhooks |
 | PWA (manifest, service worker, offline page) | ✅ | No offline data by design |
 | Translations | ✅ | English and Hindi for every screen (key/placeholder parity checked by `.tools/lang-parity.php`) |
 | Backups (pure PHP), restore (CLI), health checks, web installer, release package | ✅ | Optional encryption at rest (XChaCha20-Poly1305, separate key) |

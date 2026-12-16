@@ -19,10 +19,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class TenantExporter
 {
     /** Columns never exported from any table. */
-    private const EXCLUDED_COLUMNS = ['token_hash', 'verification_token', 'password', 'remember_token', 'mfa_secret', 'mfa_recovery_codes', 'payload'];
+    private const EXCLUDED_COLUMNS = ['token_hash', 'password', 'remember_token', 'payload'];
 
     /** Tables never exported (operational / security internals). */
-    private const EXCLUDED_TABLES = ['sessions', 'jobs', 'failed_jobs', 'cache', 'cache_locks', 'job_batches', 'tenant_invitations'];
+    private const EXCLUDED_TABLES = ['sessions', 'jobs', 'failed_jobs', 'cache', 'cache_locks', 'job_batches'];
 
     public function __construct(private readonly AuditLogger $audit) {}
 

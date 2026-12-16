@@ -2,7 +2,7 @@
     <x-ui.page-header :title="__('users.title')" :subtitle="__('users.subtitle')">
         @can('users.invite')
             <x-slot:actions>
-                <a href="{{ route('tenant.members.create') }}" class="btn-primary"><i data-lucide="plus" class="size-4"></i>{{ __('users.invite') }}</a>
+                <a href="{{ route('tenant.members.create') }}" class="btn-primary"><i data-lucide="plus" class="size-4"></i>{{ __('users.add') }}</a>
             </x-slot:actions>
         @endcan
     </x-ui.page-header>
@@ -28,7 +28,7 @@
                         <th scope="col" class="px-4 py-3 text-start font-medium">{{ __('users.name') }}</th>
                         <th scope="col" class="px-4 py-3 text-start font-medium">{{ __('users.roles') }}</th>
                         <th scope="col" class="px-4 py-3 text-start font-medium">{{ __('users.status') }}</th>
-                        <th scope="col" class="hidden px-4 py-3 text-start font-medium md:table-cell">{{ __('users.mfa') }}</th>
+                        <th scope="col" class="hidden px-4 py-3 text-start font-medium md:table-cell">{{ __('users.password') }}</th>
                         <th scope="col" class="hidden px-4 py-3 text-start font-medium md:table-cell">{{ __('users.last_sign_in') }}</th>
                         <th scope="col" class="px-4 py-3"><span class="sr-only">{{ __('common.actions') }}</span></th>
                     </tr>
@@ -49,10 +49,10 @@
                             </td>
                             <td class="px-4 py-3"><x-ui.status-badge :status="$m->status" /></td>
                             <td class="hidden px-4 py-3 md:table-cell">
-                                @if ($m->user->mfa_enabled_at)
-                                    <i data-lucide="shield-check" class="size-4 text-success" aria-label="{{ __('common.yes') }}"></i>
+                                @if ($m->user->password_changed_at)
+                                    <span class="text-ink-muted">{{ __('users.password_own') }}</span>
                                 @else
-                                    <span class="text-ink-subtle">{{ __('common.none') }}</span>
+                                    <span class="badge bg-warning/10 text-warning">{{ __('users.password_temporary') }}</span>
                                 @endif
                             </td>
                             <td class="hidden px-4 py-3 text-ink-muted md:table-cell">{{ $m->user->last_login_at?->diffForHumans() ?? __('users.never') }}</td>

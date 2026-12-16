@@ -143,8 +143,11 @@ class EmployeeService
         $this->update($employee, ['status' => 'active', 'date_of_joining' => $joiningDate, 'exit_date' => null, 'exit_reason' => null, 'notice_start_date' => null], $joiningDate, __('employees.history.rehired'));
     }
 
-    /** Give the employee sign-in access (Employee role) and link the account. */
-    public function invite(Employee $employee, ?User $invitedBy = null, ?array $roleIds = null): void
+    /**
+     * Give the employee sign-in access (Employee role) and link the account.
+     * A new account gets the administrator-chosen temporary password.
+     */
+    public function invite(Employee $employee, ?User $invitedBy = null, ?array $roleIds = null, #[\SensitiveParameter] ?string $password = null): void
     {
         if ($employee->user_id) {
             throw ValidationException::withMessages(['action' => __('employees.errors.already_linked')]);
@@ -162,7 +165,7 @@ class EmployeeService
         }
 
         $roleIds ??= Role::query()->where('key', 'employee')->pluck('id')->all();
-        $membership = app(MembershipService::class)->invite($tenant, $employee->display_name, $employee->work_email, $roleIds, $invitedBy);
+        $membership = app(MembershipService::class)->add($tenant, $employee->display_name, $employee->work_email, $roleIds, $password, $invitedBy);
         $this->link($employee, $membership->user);
     }
 

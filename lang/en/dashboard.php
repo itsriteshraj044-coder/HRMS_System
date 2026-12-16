@@ -10,8 +10,6 @@ return [
     'members_suspended' => 'Suspended',
     'manage_members' => 'Manage members',
     'security' => 'Your account security',
-    'mfa_on' => 'Two-factor authentication is on.',
-    'mfa_off' => 'Two-factor authentication is off. We strongly recommend turning it on.',
     'review_security' => 'Review security',
     'modules' => 'Licensed modules',
     'modules_help' => 'Modules your company is entitled to. Modules marked “Coming soon” become available as they are released.',

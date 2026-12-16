@@ -5,7 +5,7 @@ namespace App\Models\Concerns;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Shared MFA / lockout helpers for User and PlatformAdmin.
+ * Shared lockout / password helpers for User and PlatformAdmin.
  *
  * @mixin Model
  */
@@ -16,21 +16,12 @@ trait HasAccountSecurity
     {
         $this->mergeCasts([
             'is_active' => 'boolean',
-            'mfa_secret' => 'encrypted',
-            'mfa_recovery_codes' => 'encrypted:array',
-            'mfa_enabled_at' => 'datetime',
-            'mfa_last_used_step' => 'integer',
             'locked_until' => 'datetime',
             'password_changed_at' => 'datetime',
             'last_login_at' => 'datetime',
             'failed_login_attempts' => 'integer',
         ]);
-        $this->makeHidden(['password', 'remember_token', 'mfa_secret', 'mfa_recovery_codes']);
-    }
-
-    public function hasMfaEnabled(): bool
-    {
-        return $this->mfa_enabled_at !== null && $this->mfa_secret !== null;
+        $this->makeHidden(['password', 'remember_token']);
     }
 
     public function isLocked(): bool
@@ -38,9 +29,13 @@ trait HasAccountSecurity
         return $this->locked_until !== null && $this->locked_until->isFuture();
     }
 
-    /** Whether the person has ever chosen their own password (vs. an unusable placeholder). */
-    public function hasChosenPassword(): bool
+    /**
+     * Passwords set by an administrator (new account or admin reset) leave
+     * password_changed_at empty; the person must choose their own before
+     * using anything else.
+     */
+    public function mustChangePassword(): bool
     {
-        return $this->password_changed_at !== null;
+        return $this->password_changed_at === null;
     }
 }

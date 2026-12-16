@@ -6,7 +6,6 @@ use App\Enums\TenantStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Industry;
 use App\Models\TenantDomain;
-use App\Notifications\TenantInvitationNotification;
 use App\Services\Modules\ModuleManager;
 use App\Services\Tenancy\BrandingSanitizer;
 use App\Services\Tenancy\DomainService;
@@ -14,9 +13,12 @@ use App\Services\Tenancy\SlugValidator;
 use App\Services\Tenancy\TenantProvisioner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -24,7 +26,8 @@ use InvalidArgumentException;
 /**
  * Client onboarding wizard (10 steps). Each step is validated server-side
  * and kept in the session draft; the review step re-validates everything,
- * provisions the workspace atomically and emails the owner invitation.
+ * and provisions the workspace atomically. The owner's temporary password is
+ * kept in the draft only as a hash.
  */
 class OnboardingController extends Controller
 {
@@ -123,6 +126,12 @@ class OnboardingController extends Controller
         }
 
         $data = $this->validateStep($step, $request->all(), $this->draft($request));
+        if ($step === 4) {
+            if (! empty($data['owner_password'])) {
+                $data['owner_password_hash'] = Hash::make($data['owner_password']);
+            }
+            unset($data['owner_password']);
+        }
         $draft = array_merge($this->draft($request), $data);
         $draft['completed'] = max($draft['completed'] ?? 0, $step);
 
@@ -160,6 +169,7 @@ class OnboardingController extends Controller
             'industry_key' => $draft['industry_key'],
             'owner_name' => $draft['owner_name'],
             'owner_email' => $draft['owner_email'],
+            'owner_password' => $draft['owner_password_hash'] ?? null,
             'branding' => $draft['branding'] ?? [],
             'modules' => $draft['modules'] ?? [],
             'status' => TenantStatus::from($draft['status']),
@@ -188,7 +198,6 @@ class OnboardingController extends Controller
                 ['trial' => $draft['status'] === 'trial', 'trial_days' => $payload['trial_days']],
             );
         }
-        $result->owner->notify(new TenantInvitationNotification($result->tenant, $result->invitationToken));
         $request->session()->forget(self::KEY);
 
         return redirect()->route('platform.tenants.show', $result->tenant)
@@ -217,6 +226,12 @@ class OnboardingController extends Controller
             4 => Validator::make($input, [
                 'owner_name' => ['required', 'string', 'max:120'],
                 'owner_email' => ['required', 'email', 'max:190'],
+                // Not needed when the person already has an account, or a password is already in the draft.
+                'owner_password' => [
+                    Rule::requiredIf(fn () => empty($draft['owner_password_hash'])
+                        && ! User::query()->where('email', Str::lower(trim((string) ($input['owner_email'] ?? ''))))->exists()),
+                    'nullable', 'string', 'confirmed', PasswordRule::defaults(),
+                ],
             ]),
             5 => Validator::make($input, [
                 'modules' => ['nullable', 'array'],

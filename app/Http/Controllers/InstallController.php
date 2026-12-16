@@ -94,7 +94,6 @@ class InstallController extends Controller
         $v = $request->validate([
             'app_name' => ['required', 'string', 'max:80'], 'app_url' => ['required', 'url:https,http', 'max:190'],
             'central_domain' => ['required', 'string', 'max:190', 'regex:/^[a-z0-9.-]+$/i'],
-            'mail_from' => ['nullable', 'email', 'max:190'],
             'admin_name' => ['required', 'string', 'max:120'], 'admin_email' => ['required', 'email', 'max:190'],
             'admin_password' => ['required', 'confirmed', Password::min(12)->mixedCase()->numbers()->symbols()],
         ]);
@@ -104,7 +103,6 @@ class InstallController extends Controller
             $role = $context->bypass(fn () => Role::withoutTenancy()->where('guard', 'platform')->where('key', 'super_admin')->firstOrFail());
             abort_if(PlatformAdmin::query()->where('email', strtolower($v['admin_email']))->exists(), 422, __('install.admin_exists'));
             $admin = new PlatformAdmin(['name' => $v['admin_name'], 'email' => strtolower($v['admin_email']), 'password' => $v['admin_password']]);
-            $admin->email_verified_at = now();
             $admin->password_changed_at = now();
             $admin->save();
             $admin->roles()->attach($role->getKey());
@@ -115,7 +113,6 @@ class InstallController extends Controller
             'APP_NAME' => $v['app_name'], 'HRMS_PRODUCT_NAME' => $v['app_name'], 'APP_URL' => rtrim($v['app_url'], '/'),
             'APP_ENV' => 'production', 'APP_DEBUG' => false, 'HRMS_CENTRAL_DOMAINS' => strtolower($v['central_domain']),
             'SESSION_DRIVER' => 'database', 'CACHE_STORE' => 'database', 'QUEUE_CONNECTION' => 'database',
-            'MAIL_FROM_ADDRESS' => $v['mail_from'] ?? null,
         ], fn ($x) => $x !== null));
         Installer::writeLock(['admin' => strtolower($v['admin_email'])]);
         session()->forget(['install.db', 'install.migrated']);

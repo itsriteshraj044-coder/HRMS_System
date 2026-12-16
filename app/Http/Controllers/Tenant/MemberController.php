@@ -14,6 +14,7 @@ use App\Services\Tenancy\MembershipService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\View\View;
 
 class MemberController extends Controller
@@ -31,7 +32,7 @@ class MemberController extends Controller
         ]);
 
         $memberships = TenantMembership::query()
-            ->with(['user:id,name,email,last_login_at,mfa_enabled_at', 'roles:id,name,key'])
+            ->with(['user:id,name,email,last_login_at,password_changed_at', 'roles:id,name,key'])
             ->when($filters['q'] ?? null, function ($q, $term) {
                 $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%';
                 $q->whereHas('user', fn ($u) => $u->where('name', 'like', $like)->orWhere('email', 'like', $like));
@@ -57,20 +58,22 @@ class MemberController extends Controller
             'email' => ['required', 'email', 'max:190'],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['integer'],
+            'password' => ['nullable', 'confirmed', PasswordRule::defaults()],
         ]);
 
-        $this->members->invite($this->context->get(), $data['name'], $data['email'], $data['roles'], $request->user());
+        $this->members->add($this->context->get(), $data['name'], $data['email'], $data['roles'], $data['password'] ?? null, $request->user());
 
-        return redirect()->route('tenant.members.index')->with('status', __('users.invited', ['email' => $data['email']]));
+        return redirect()->route('tenant.members.index')->with('status', __('users.added', ['email' => $data['email']]));
     }
 
-    public function edit(TenantMembership $membership): View
+    public function edit(Request $request, TenantMembership $membership): View
     {
         $membership->load(['user', 'roles']);
 
         return view('tenant.members.edit', [
             'membership' => $membership,
             'roles' => $this->assignableRoles(),
+            'canResetPassword' => $this->members->canResetPassword($this->context->get(), $membership, $request->user()),
         ]);
     }
 
@@ -100,11 +103,13 @@ class MemberController extends Controller
         return back()->with('status', __('users.reactivated'));
     }
 
-    public function resendInvitation(Request $request, TenantMembership $membership): RedirectResponse
+    public function resetPassword(Request $request, TenantMembership $membership): RedirectResponse
     {
-        $this->members->resendInvitation($this->context->get(), $membership, $request->user());
+        $data = $request->validate(['password' => ['required', 'confirmed', PasswordRule::defaults()]]);
 
-        return back()->with('status', __('users.invitation_resent'));
+        $this->members->resetPassword($this->context->get(), $membership, $data['password'], $request->user());
+
+        return back()->with('status', __('users.password_reset'));
     }
 
     public function revokeSessions(TenantMembership $membership, SessionManager $sessions, AuditLogger $audit, LoginEventRecorder $events, Request $request): RedirectResponse

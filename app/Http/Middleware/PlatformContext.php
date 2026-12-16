@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
  * route-model binding of tenant-owned models, which must use
  * ->scopeBindings() so a child always belongs to the {tenant} in the URL).
  *
- * Runs only after auth:platform + platform.mfa, so it never applies to a
+ * Runs only after auth:platform + platform.password, so it never applies to a
  * request that is not an authenticated platform staff member.
  */
 class PlatformContext

@@ -15,8 +15,6 @@ use App\Models\User;
 use App\Services\Access\PermissionRegistry;
 use App\Services\Access\TenantAccess;
 use App\Services\Modules\ModuleManager;
-use App\Services\Tenancy\Dns\DnsResolver;
-use App\Services\Tenancy\Dns\NativeDnsResolver;
 use App\Services\Tenancy\TenantResolver;
 use App\Support\Session\HrmsDatabaseSessionHandler;
 use App\Support\Tenancy\TenantContext;
@@ -48,7 +46,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(\App\Services\Time\WorkCalendar::class);
         $this->app->bind(\Illuminate\Notifications\Channels\DatabaseChannel::class, \App\Notifications\Channels\TenantDatabaseChannel::class);
         $this->app->scoped(PermissionRegistry::class);
-        $this->app->bind(DnsResolver::class, NativeDnsResolver::class);
     }
 
     public function boot(): void
@@ -93,7 +90,6 @@ class AppServiceProvider extends ServiceProvider
         \App\Support\Dashboard\CoreWidgets::register();
         \App\Services\Time\TimeModule::register();
         \App\Services\Workflow\WorkflowModule::register();
-        \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSending::class, [\App\Support\Notifications\NotificationPreferences::class, 'handle']);
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Notifications\Events\NotificationSent::class, fn ($e) => \App\Jobs\DeliverMessagingNotification::fromEvent($e));
     }
 
@@ -147,9 +143,5 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(20)->by('auth|'.$request->ip()));
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by('api|'.($request->user()?->currentAccessToken()?->id ?? $request->ip())));
-        RateLimiter::for('auth-email', fn (Request $request) => [
-            Limit::perMinute(5)->by('auth-email|'.$request->ip().'|'.strtolower((string) $request->input('email'))),
-            Limit::perMinute(20)->by('auth-email-ip|'.$request->ip()),
-        ]);
     }
 }

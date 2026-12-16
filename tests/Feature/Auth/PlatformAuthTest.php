@@ -13,36 +13,33 @@ class PlatformAuthTest extends TestCase
 
     protected bool $seed = true;
 
-    public function test_platform_admin_signs_in_with_password_and_mfa(): void
+    public function test_platform_admin_signs_in_with_password(): void
     {
         $admin = $this->platformAdmin();
 
         $this->post('/platform/login', ['email' => $admin->email, 'password' => self::PASSWORD])
-            ->assertRedirect('/platform/mfa');
-        $this->assertGuest('platform');
-
-        $this->post('/platform/mfa', ['code' => $this->totp($admin->mfa_secret)])->assertRedirect('/platform');
+            ->assertRedirect('/platform');
         $this->assertAuthenticatedAs($admin, 'platform');
         $this->get('/platform')->assertOk()->assertSee(__('account.security.title'));
     }
 
-    public function test_platform_admin_without_mfa_is_forced_to_enrol(): void
-    {
-        $admin = $this->platformAdmin(withMfa: false);
-
-        $this->post('/platform/login', ['email' => $admin->email, 'password' => self::PASSWORD])->assertRedirect('/platform');
-        $this->get('/platform')->assertRedirect('/platform/account/mfa');
-        $this->get('/platform/account/security')->assertRedirect('/platform/account/mfa');
-        $this->get('/platform/account/mfa')->assertOk();
-    }
-
-    public function test_platform_admin_cannot_disable_mandatory_mfa(): void
+    public function test_platform_admin_with_temporary_password_must_change_it_first(): void
     {
         $admin = $this->platformAdmin();
-        $this->actingAs($admin, 'platform')
-            ->delete('/platform/account/mfa', ['password' => self::PASSWORD])
-            ->assertSessionHasErrors('password');
-        $this->assertTrue($admin->fresh()->hasMfaEnabled());
+        $admin->forceFill(['password_changed_at' => null])->save();
+
+        $this->post('/platform/login', ['email' => $admin->email, 'password' => self::PASSWORD])->assertRedirect('/platform');
+        $this->get('/platform')->assertRedirect('/platform/account/security');
+        $this->get('/platform/tenants')->assertRedirect('/platform/account/security');
+        $this->get('/platform/account/security')->assertOk()->assertSee(__('account.password.title'));
+
+        $this->put('/platform/account/password', [
+            'current_password' => self::PASSWORD,
+            'password' => 'Brand-New-Pass-456!',
+            'password_confirmation' => 'Brand-New-Pass-456!',
+        ])->assertSessionHasNoErrors();
+        $this->assertFalse($admin->fresh()->mustChangePassword());
+        $this->get('/platform')->assertOk();
     }
 
     public function test_tenant_user_credentials_do_not_work_on_the_platform(): void
@@ -77,7 +74,7 @@ class PlatformAuthTest extends TestCase
     {
         $tenant = $this->tenant(['slug' => 'acme']);
         $this->context()->bypass(function () use ($tenant) {
-            $d = new TenantDomain(['domain' => 'hr.acme.test', 'type' => 'custom', 'status' => 'active', 'verification_token' => str_repeat('a', 40), 'verified_at' => now()]);
+            $d = new TenantDomain(['domain' => 'hr.acme.test', 'type' => 'custom', 'status' => 'active', 'verified_at' => now()]);
             $d->tenant_id = $tenant->id;
             $d->save();
         });

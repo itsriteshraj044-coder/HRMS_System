@@ -5,22 +5,20 @@ namespace App\Services\Platform;
 use App\Models\Permission;
 use App\Models\PlatformAdmin;
 use App\Models\Role;
-use App\Notifications\PlatformStaffInvitationNotification;
 use App\Services\Audit\AuditLogger;
 use App\Services\Auth\SessionManager;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Platform staff administration.
  *
- * New staff never receive a password: they get a set-password link (the
- * platform password broker, 24 h token) and must enrol in MFA on first
- * sign-in. Safeguards: nobody can change or deactivate themselves, and the
- * last active Master Super Admin can never be demoted or deactivated.
+ * New staff get a temporary password chosen by the administrator and must
+ * replace it on first sign-in. Safeguards: nobody can change, reset or
+ * deactivate themselves, and the last active Master Super Admin can never be
+ * demoted or deactivated.
  */
 class PlatformStaffService
 {
@@ -35,7 +33,7 @@ class PlatformStaffService
         return $this->context->bypass(fn () => Role::withoutTenancy()->where('guard', Permission::GUARD_PLATFORM)->orderBy('id')->get());
     }
 
-    public function create(string $name, string $email, string $roleKey): PlatformAdmin
+    public function create(string $name, string $email, string $roleKey, #[\SensitiveParameter] string $password): PlatformAdmin
     {
         $email = Str::lower(trim($email));
         $role = $this->role($roleKey);
@@ -44,28 +42,32 @@ class PlatformStaffService
             throw ValidationException::withMessages(['email' => __('staff.errors.taken')]);
         }
 
-        $admin = DB::transaction(function () use ($name, $email, $role) {
+        $admin = DB::transaction(function () use ($name, $email, $role, $password) {
             $admin = new PlatformAdmin(['name' => $name, 'email' => $email]);
-            $admin->password = Str::password(64); // unusable until set via link
+            $admin->password = $password; // temporary: password_changed_at stays empty
             $admin->save();
             $admin->roles()->attach($role->getKey());
 
             return $admin;
         });
 
-        $token = Password::broker('platform_admins')->createToken($admin);
-        $admin->notify(new PlatformStaffInvitationNotification($token));
         $this->audit->log('platform_admin.created', $admin, new: ['email' => $email, 'role' => $role->key]);
 
         return $admin;
     }
 
-    /** New set-password link (e.g. the first one expired). */
-    public function resendInvitation(PlatformAdmin $admin): void
+    /** New temporary password (must be changed on sign-in); unlocks the account and signs it out. */
+    public function resetPassword(PlatformAdmin $admin, #[\SensitiveParameter] string $password, PlatformAdmin $actor): void
     {
-        $token = Password::broker('platform_admins')->createToken($admin);
-        $admin->notify(new PlatformStaffInvitationNotification($token));
-        $this->audit->log('platform_admin.invitation_resent', $admin);
+        $this->assertNotSelf($admin, $actor);
+        $admin->forceFill([
+            'password' => $password,
+            'password_changed_at' => null,
+            'failed_login_attempts' => 0,
+            'locked_until' => null,
+        ])->save();
+        $this->sessions->revokeAll($admin);
+        $this->audit->log('platform_admin.password_reset', $admin);
     }
 
     public function changeRole(PlatformAdmin $admin, string $roleKey, PlatformAdmin $actor): void

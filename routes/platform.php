@@ -1,12 +1,8 @@
 <?php
 
-use App\Http\Controllers\Account\MfaController;
 use App\Http\Controllers\Account\SecurityController;
 use App\Http\Controllers\Account\SessionController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Auth\MfaChallengeController;
-use App\Http\Controllers\Auth\NewPasswordController;
-use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Platform\AuditController;
 use App\Http\Controllers\Platform\BillingSettingsController;
 use App\Http\Controllers\Platform\InvoiceController;
@@ -29,7 +25,7 @@ use Illuminate\Support\Facades\Route;
 |
 | Only reachable on central hosts — on a tenant domain the path is rewritten
 | into the tenant route space and 404s. Every authenticated route runs with
-| mandatory MFA and an explicit cross-tenant context (platform.context);
+| a forced password change (after an admin-set password) and an explicit cross-tenant context (platform.context);
 | child resources use scopeBindings() so they must belong to {tenant}.
 */
 
@@ -37,15 +33,9 @@ Route::prefix('platform')->name('platform.')->group(function () {
     Route::middleware('area.guest')->group(function () {
         Route::get('login', [LoginController::class, 'create'])->name('login');
         Route::post('login', [LoginController::class, 'store'])->middleware('throttle:auth')->name('login.store');
-        Route::get('mfa', [MfaChallengeController::class, 'create'])->name('mfa.challenge');
-        Route::post('mfa', [MfaChallengeController::class, 'store'])->middleware('throttle:auth')->name('mfa.verify');
-        Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])->name('password.request');
-        Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])->middleware('throttle:auth-email')->name('password.email');
-        Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
-        Route::post('reset-password', [NewPasswordController::class, 'store'])->middleware('throttle:auth-email')->name('password.update');
     });
 
-    Route::middleware(['auth:platform', 'platform.mfa', 'platform.context'])->group(function () {
+    Route::middleware(['auth:platform', 'platform.password', 'platform.context'])->group(function () {
         Route::post('logout', [LoginController::class, 'destroy'])->name('logout');
 
         Route::get('/', DashboardController::class)->middleware('can:platform.dashboard.view')->name('home');
@@ -53,10 +43,6 @@ Route::prefix('platform')->name('platform.')->group(function () {
         // My account
         Route::get('account/security', [SecurityController::class, 'show'])->name('account.security');
         Route::put('account/password', [SecurityController::class, 'updatePassword'])->middleware('throttle:auth')->name('account.password');
-        Route::get('account/mfa', [MfaController::class, 'create'])->name('account.mfa.create');
-        Route::post('account/mfa', [MfaController::class, 'store'])->middleware('throttle:auth')->name('account.mfa.store');
-        Route::delete('account/mfa', [MfaController::class, 'destroy'])->middleware('throttle:auth')->name('account.mfa.destroy');
-        Route::post('account/mfa/recovery-codes', [MfaController::class, 'regenerate'])->middleware('throttle:auth')->name('account.mfa.recovery');
         Route::delete('account/sessions/others', [SessionController::class, 'destroyOthers'])->middleware('throttle:auth')->name('account.sessions.others');
         Route::delete('account/sessions/{session}', [SessionController::class, 'destroy'])->name('account.sessions.destroy');
 
@@ -80,12 +66,11 @@ Route::prefix('platform')->name('platform.')->group(function () {
         Route::delete('tenants/{tenant}', [TenantController::class, 'destroy'])->middleware(['can:tenants.delete', 'throttle:auth'])->name('tenants.destroy');
         Route::get('tenants/{tenant}/export', [TenantController::class, 'export'])->middleware('can:tenants.export')->name('tenants.export');
         Route::post('tenants/{tenant}/ownership', [TenantController::class, 'transferOwnership'])->middleware('can:tenants.ownership')->name('tenants.ownership');
-        Route::post('tenants/{tenant}/owner-invitation', [TenantController::class, 'resendOwnerInvitation'])->middleware('can:tenants.invitations')->name('tenants.owner-invitation');
+        Route::put('tenants/{tenant}/owner-password', [TenantController::class, 'resetOwnerPassword'])->middleware(['can:tenants.invitations', 'throttle:auth'])->name('tenants.owner-password');
 
         Route::scopeBindings()->group(function () {
             Route::get('tenants/{tenant}/domains', [TenantDomainController::class, 'index'])->middleware('can:tenants.view')->name('tenants.domains.index');
             Route::post('tenants/{tenant}/domains', [TenantDomainController::class, 'store'])->middleware('can:tenants.domains')->name('tenants.domains.store');
-            Route::post('tenants/{tenant}/domains/{domain}/verify', [TenantDomainController::class, 'verify'])->middleware(['can:tenants.domains', 'throttle:auth'])->name('tenants.domains.verify');
             Route::post('tenants/{tenant}/domains/{domain}/activate', [TenantDomainController::class, 'activate'])->middleware('can:tenants.domains')->name('tenants.domains.activate');
             Route::post('tenants/{tenant}/domains/{domain}/disable', [TenantDomainController::class, 'disable'])->middleware('can:tenants.domains')->name('tenants.domains.disable');
             Route::post('tenants/{tenant}/domains/{domain}/primary', [TenantDomainController::class, 'primary'])->middleware('can:tenants.domains')->name('tenants.domains.primary');
@@ -118,7 +103,7 @@ Route::prefix('platform')->name('platform.')->group(function () {
         Route::put('staff/{admin}/role', [StaffController::class, 'updateRole'])->middleware('can:platform_admins.manage')->name('staff.role');
         Route::post('staff/{admin}/deactivate', [StaffController::class, 'deactivate'])->middleware('can:platform_admins.manage')->name('staff.deactivate');
         Route::post('staff/{admin}/reactivate', [StaffController::class, 'reactivate'])->middleware('can:platform_admins.manage')->name('staff.reactivate');
-        Route::post('staff/{admin}/resend', [StaffController::class, 'resend'])->middleware('can:platform_admins.manage')->name('staff.resend');
+        Route::put('staff/{admin}/password', [StaffController::class, 'resetPassword'])->middleware(['can:platform_admins.manage', 'throttle:auth'])->name('staff.password');
 
         // Commercial: plans, subscriptions, invoices, payments
         Route::get('plans', [PlanController::class, 'index'])->middleware('can:plans.view')->name('plans.index');

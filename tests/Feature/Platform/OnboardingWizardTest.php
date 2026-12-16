@@ -8,10 +8,9 @@ use App\Models\Tenant;
 use App\Models\TenantDomain;
 use App\Models\TenantSetting;
 use App\Models\User;
-use App\Notifications\TenantInvitationNotification;
 use App\Services\Modules\ModuleManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class OnboardingWizardTest extends TestCase
@@ -26,7 +25,7 @@ class OnboardingWizardTest extends TestCase
             1 => ['name' => 'Globex Health', 'slug' => 'globex', 'legal_name' => 'Globex Health Pvt Ltd', 'email' => 'hr@globex.test', 'phone' => '+91 98765 43210', 'website' => 'https://globex.test', 'address' => 'Pune'],
             2 => ['industry_key' => 'hospitals'],
             3 => ['branding' => ['product_name' => 'Globex People', 'primary_color' => '#0f766e', 'login_heading' => '<b>Welcome</b> to Globex', 'show_powered_by' => '0']],
-            4 => ['owner_name' => 'Hank Scorpio', 'owner_email' => 'Hank@Globex.test'],
+            4 => ['owner_name' => 'Hank Scorpio', 'owner_email' => 'Hank@Globex.test', 'owner_password' => 'Hank-Temp-Pass-1!', 'owner_password_confirmation' => 'Hank-Temp-Pass-1!'],
             5 => ['modules' => ['timesheets', 'payroll']],
             6 => ['status' => 'trial', 'trial_days' => '21', 'max_employees' => '250', 'max_admins' => '5'],
             7 => ['country_code' => 'IN', 'timezone' => 'Asia/Kolkata', 'locale' => 'en', 'currency' => 'INR', 'date_format' => 'd/m/Y', 'week_starts_on' => '1', 'financial_year_start_month' => '4'],
@@ -35,9 +34,8 @@ class OnboardingWizardTest extends TestCase
         ];
     }
 
-    public function test_full_wizard_provisions_a_configured_workspace_and_invites_the_owner(): void
+    public function test_full_wizard_provisions_a_configured_workspace_with_the_owner_password(): void
     {
-        Notification::fake();
         $admin = $this->platformAdmin();
         $this->actingAs($admin, 'platform');
 
@@ -82,12 +80,14 @@ class OnboardingWizardTest extends TestCase
 
             $domain = TenantDomain::first();
             $this->assertSame('hr.globex-health.com', $domain->domain);
-            $this->assertSame(TenantDomain::STATUS_PENDING, $domain->status);
+            $this->assertSame(TenantDomain::STATUS_VERIFIED, $domain->status);
             $this->assertTrue(AuditLog::where('event', 'tenant.provisioned')->where('actor_type', 'platform_admin')->exists());
         });
 
         $owner = User::where('email', 'hank@globex.test')->firstOrFail();
-        Notification::assertSentTo($owner, TenantInvitationNotification::class, fn ($n) => str_contains($n->url(), '/t/globex/invitation/'));
+        $this->assertTrue(Hash::check('Hank-Temp-Pass-1!', $owner->password));
+        $this->assertTrue($owner->mustChangePassword());
+        $this->assertSame('active', $owner->membershipFor($tenant)->status);
         $this->assertNull(session('hrms.onboarding'));
     }
 
@@ -116,7 +116,10 @@ class OnboardingWizardTest extends TestCase
         $this->post('/platform/tenants/create/3', ['branding' => ['primary_color' => 'red;}body{']])->assertSessionHasErrors('branding.primary_color');
         $this->post('/platform/tenants/create/3', ['branding' => []]);
         $this->post('/platform/tenants/create/4', ['owner_name' => 'A', 'owner_email' => 'nope'])->assertSessionHasErrors('owner_email');
-        $this->post('/platform/tenants/create/4', ['owner_name' => 'A', 'owner_email' => 'a@b.test']);
+        $this->post('/platform/tenants/create/4', ['owner_name' => 'A', 'owner_email' => 'a@b.test'])->assertSessionHasErrors('owner_password');
+        $this->post('/platform/tenants/create/4', ['owner_name' => 'A', 'owner_email' => 'a@b.test', 'owner_password' => 'weak', 'owner_password_confirmation' => 'weak'])->assertSessionHasErrors('owner_password');
+        $this->post('/platform/tenants/create/4', ['owner_name' => 'A', 'owner_email' => 'a@b.test', 'owner_password' => 'Strong-Pass-123!', 'owner_password_confirmation' => 'Strong-Pass-123!'])->assertSessionHasNoErrors();
+        $this->assertArrayNotHasKey('owner_password', session('hrms.onboarding'));
         $this->post('/platform/tenants/create/5', ['modules' => ['bogus']])->assertSessionHasErrors('modules.0');
         $this->post('/platform/tenants/create/5', ['modules' => []]);
         $this->post('/platform/tenants/create/6', ['status' => 'trial'])->assertSessionHasErrors('trial_days');
@@ -132,7 +135,6 @@ class OnboardingWizardTest extends TestCase
 
     public function test_launch_revalidates_and_sends_back_to_the_failing_step(): void
     {
-        Notification::fake();
         $this->actingAs($this->platformAdmin(), 'platform');
         foreach ($this->steps() as $step => $data) {
             $this->post("/platform/tenants/create/{$step}", $data);

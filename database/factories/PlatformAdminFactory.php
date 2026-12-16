@@ -19,6 +19,7 @@ class PlatformAdminFactory extends Factory
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'password' => static::$password ??= Hash::make('Platform-Pass-123!'),
+            'password_changed_at' => now(),
         ];
     }
 }

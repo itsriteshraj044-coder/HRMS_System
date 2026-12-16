@@ -77,17 +77,13 @@ return [
         'storage', 'support', 'system', 'www', 'mail', 'up', 't',
     ],
 
-    'invitation_ttl_hours' => (int) env('HRMS_INVITATION_TTL_HOURS', 72),
-
     // Private disk for tenant files. Never a public disk.
     'tenant_disk' => env('HRMS_TENANT_DISK', 'local'),
 
     'security' => [
-        // Failed password / MFA attempts before an account is locked.
+        // Failed password attempts before an account is locked.
         'max_login_attempts' => (int) env('HRMS_MAX_LOGIN_ATTEMPTS', 5),
         'lockout_minutes' => (int) env('HRMS_LOCKOUT_MINUTES', 15),
-        // Platform (Super Admin) staff must enrol in MFA before using the panel.
-        'platform_mfa_required' => (bool) env('HRMS_PLATFORM_MFA_REQUIRED', true),
         // Check new passwords against Have I Been Pwned (k-anonymity; outbound HTTPS).
         'check_breached_passwords' => (bool) env('HRMS_CHECK_BREACHED_PASSWORDS', false),
     ],

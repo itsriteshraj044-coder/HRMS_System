@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.15.0] — 2026-12-16 — Email, MFA and verification removed
+
+### Removed
+- All outgoing email and SMTP configuration (`config/mail.php`, `MAIL_*`, installer sender address). Notifications
+  are in-app only (plus the optional SMS / WhatsApp / push mirrors); billing notices go to the owner's notification centre.
+- Email invitations and "forgot password" reset links, with their tables (`tenant_invitations`, `password_reset_tokens`,
+  `platform_password_reset_tokens`).
+- Two-factor authentication (TOTP, recovery codes, mandatory MFA for staff, company MFA policy) and `email_verified_at`.
+- DNS TXT verification of custom domains: domains are ready on add and routed after activation.
+- New-device and account-locked alert emails (both are still recorded in the sign-in history).
+
+### Changed
+- Administrators set a temporary password when adding members, employees (sign-in access), workspace owners
+  (onboarding wizard) and platform staff, and can reset it later. A temporary password must be changed before anything
+  else; API tokens are refused until then.
+- Offer and pre-joining links are shown once to HR to share with the candidate; accepting an offer opens the
+  pre-joining portal directly.
+- Migration `2026_12_24_000100_remove_mail_mfa_and_verification` drops the removed columns and tables.
+
 ## [0.14.0] — 2026-12-12 — Phase 14: completion of the deferred scope
 
 ### Added

@@ -85,7 +85,7 @@ class PlanManagementTest extends TestCase
             1 => ['name' => 'Acme', 'slug' => 'acme-co'],
             2 => ['industry_key' => 'retail'],
             3 => ['branding' => []],
-            4 => ['owner_name' => 'Ann', 'owner_email' => 'ann@acme.test'],
+            4 => ['owner_name' => 'Ann', 'owner_email' => 'ann@acme.test', 'owner_password' => 'Owner-Temp-123!', 'owner_password_confirmation' => 'Owner-Temp-123!'],
             5 => ['modules' => []],
             6 => ['status' => 'trial', 'trial_days' => '21', 'plan_id' => $plan->id],
             7 => ['country_code' => 'IN', 'timezone' => 'Asia/Kolkata', 'locale' => 'en', 'currency' => 'INR', 'date_format' => 'd/m/Y', 'week_starts_on' => '1', 'financial_year_start_month' => '4'],

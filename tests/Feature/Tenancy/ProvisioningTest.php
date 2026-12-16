@@ -7,12 +7,10 @@ use App\Models\AuditLog;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\TenantBranding;
-use App\Models\TenantInvitation;
 use App\Models\TenantMembership;
 use App\Models\TenantSetting;
 use App\Models\User;
 use App\Services\Modules\ModuleManager;
-use App\Services\Tenancy\TenantProvisioner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -65,13 +63,8 @@ class ProvisioningTest extends TestCase
 
             $membership = TenantMembership::with('roles')->first();
             $this->assertTrue($membership->is_owner);
-            $this->assertSame(TenantMembership::STATUS_INVITED, $membership->status);
+            $this->assertSame(TenantMembership::STATUS_ACTIVE, $membership->status);
             $this->assertSame(['owner'], $membership->roles->pluck('key')->all());
-
-            $invitation = TenantInvitation::first();
-            $this->assertSame(TenantInvitation::hashToken($result->invitationToken), $invitation->token_hash);
-            $this->assertNotSame($result->invitationToken, $invitation->token_hash);
-            $this->assertTrue($invitation->isUsable());
 
             $this->assertTrue(AuditLog::where('event', 'tenant.provisioned')->exists());
         });
@@ -147,17 +140,22 @@ class ProvisioningTest extends TestCase
         $this->assertSame(0, Role::withoutTenancy()->where('guard', 'tenant')->count());
     }
 
-    public function test_reissuing_an_invitation_invalidates_the_previous_one(): void
+    public function test_owner_gets_the_temporary_password_and_platform_can_reset_it(): void
     {
-        $result = $this->provision();
-        $new = app(TenantProvisioner::class)
-            ->issueInvitation($result->tenant, $result->ownerMembership, $result->owner->email);
+        $result = $this->provision(['slug' => 'acme', 'owner_password' => 'Owner-Temp-123!']);
+        $owner = $result->owner->fresh();
+        $this->assertTrue(Hash::check('Owner-Temp-123!', $owner->password));
+        $this->assertTrue($owner->mustChangePassword());
 
-        $this->asTenant($result->tenant, function () use ($result, $new) {
-            $old = TenantInvitation::where('token_hash', TenantInvitation::hashToken($result->invitationToken))->first();
-            $fresh = TenantInvitation::where('token_hash', TenantInvitation::hashToken($new))->first();
-            $this->assertFalse($old->isUsable());
-            $this->assertTrue($fresh->isUsable());
-        });
+        $this->post('/t/acme/login', ['email' => $owner->email, 'password' => 'Owner-Temp-123!'])->assertRedirect('/t/acme/dashboard');
+        $this->get('/t/acme/dashboard')->assertRedirect('/t/acme/account/security');
+
+        $admin = $this->platformAdmin();
+        $this->actingAs($admin, 'platform')->get('/platform/tenants/acme')->assertOk()->assertSee(__('tenants.actions.reset_owner_password'));
+        $this->put("/platform/tenants/{$result->tenant->slug}/owner-password", [
+            'password' => 'Owner-Reset-456!', 'password_confirmation' => 'Owner-Reset-456!',
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('Owner-Reset-456!', $owner->fresh()->password));
+        $this->assertTrue($owner->fresh()->mustChangePassword());
     }
 }

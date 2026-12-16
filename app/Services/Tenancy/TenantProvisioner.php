@@ -7,7 +7,6 @@ use App\Models\Industry;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\TenantBranding;
-use App\Models\TenantInvitation;
 use App\Models\TenantMembership;
 use App\Models\TenantSetting;
 use App\Models\User;
@@ -22,11 +21,13 @@ use Illuminate\Validation\ValidationException;
 /**
  * Creates a fully configured tenant workspace in one transaction:
  * tenant row, branding, regional settings, industry defaults, modules,
- * system roles, and the owner's membership + invitation.
+ * system roles, and the owner's active membership.
  *
- * The owner never gets a password from this service. They receive a
- * single-use, expiring invitation token (returned raw exactly once so the
- * caller can email it) and set their own password on acceptance.
+ * A new owner account gets the temporary password chosen by the platform
+ * administrator (owner_password, plain or already hashed) and must replace
+ * it on first sign-in. Without one the account gets an unusable random
+ * password until an administrator sets one. An existing account (the person
+ * already works with another workspace) keeps its own password.
  */
 class TenantProvisioner
 {
@@ -41,7 +42,7 @@ class TenantProvisioner
     /**
      * @param  array{
      *     name:string, slug:string, legal_name?:?string, industry_key?:?string,
-     *     owner_name:string, owner_email:string,
+     *     owner_name:string, owner_email:string, owner_password?:?string,
      *     country_code?:?string, timezone?:string, locale?:string, currency?:string, date_format?:string,
      *     status?:TenantStatus, trial_days?:?int, modules?:list<string>|null,
      *     branding?:array<string,mixed>, limits?:array<string,?int>,
@@ -116,7 +117,7 @@ class TenantProvisioner
                 $this->modules->enable($tenant, $moduleKeys, withDependencies: true, source: 'template');
             }
 
-            [$owner, $membership, $rawToken] = $this->createOwner($tenant, $data['owner_name'], $data['owner_email']);
+            [$owner, $membership] = $this->createOwner($tenant, $data['owner_name'], $data['owner_email'], $data['owner_password'] ?? null);
 
             if (! empty($data['domain']['domain'])) {
                 app(DomainService::class)->add($tenant, $data['domain']['domain'], $data['domain']['type']);
@@ -130,7 +131,7 @@ class TenantProvisioner
                 'modules' => $this->modules->enabledKeys($tenant),
             ]);
 
-            return new ProvisionResult($tenant->fresh(), $owner, $membership, $rawToken);
+            return new ProvisionResult($tenant->fresh(), $owner, $membership);
         }));
 
         // Turn the HR policy snapshot into departments, designations, leave types, shifts …
@@ -139,8 +140,8 @@ class TenantProvisioner
         return $result;
     }
 
-    /** @return array{0:User,1:TenantMembership,2:string} */
-    private function createOwner(Tenant $tenant, string $name, string $email): array
+    /** @return array{0:User,1:TenantMembership} */
+    private function createOwner(Tenant $tenant, string $name, string $email, #[\SensitiveParameter] ?string $password): array
     {
         $email = Str::lower(trim($email));
 
@@ -149,16 +150,17 @@ class TenantProvisioner
         $user = User::query()->where('email', $email)->first();
         if ($user === null) {
             $user = new User(['name' => $name, 'email' => $email]);
-            // Unusable random password until the invitation is accepted.
-            $user->password = Str::password(64);
+            // Temporary (password_changed_at stays empty), or unusable until an administrator sets one.
+            $user->password = $password !== null && $password !== '' ? $password : Str::password(64);
             $user->save();
         }
 
         $membership = new TenantMembership([
             'user_id' => $user->getKey(),
-            'status' => TenantMembership::STATUS_INVITED,
+            'status' => TenantMembership::STATUS_ACTIVE,
             'is_owner' => true,
             'invited_at' => now(),
+            'joined_at' => now(),
         ]);
         $membership->tenant_id = $tenant->getKey();
         $membership->save();
@@ -170,34 +172,27 @@ class TenantProvisioner
             ->firstOrFail();
         $membership->roles()->attach($ownerRole->getKey());
 
-        $rawToken = $this->issueInvitation($tenant, $membership, $email);
-
-        return [$user, $membership, $rawToken];
+        return [$user, $membership];
     }
 
-    /** Creates a new single-use invitation and returns the raw token. */
-    public function issueInvitation(Tenant $tenant, TenantMembership $membership, string $email): string
+    /** Platform action: give the owner a new temporary password (they must change it on sign-in). */
+    public function resetOwnerPassword(Tenant $tenant, #[\SensitiveParameter] string $password): User
     {
-        $raw = Str::random(64);
+        $membership = $this->context->bypass(fn () => TenantMembership::withoutTenancy()
+            ->where('tenant_id', $tenant->getKey())->where('is_owner', true)->with('user')->firstOrFail());
+        $user = $membership->user;
+        $user->forceFill([
+            'password' => $password,
+            'password_changed_at' => null,
+            'failed_login_attempts' => 0,
+            'locked_until' => null,
+        ])->save();
+        if ($membership->status === TenantMembership::STATUS_INVITED) {
+            $this->context->bypass(fn () => $membership->forceFill(['status' => TenantMembership::STATUS_ACTIVE, 'joined_at' => now()])->save());
+        }
+        app(\App\Services\Auth\SessionManager::class)->revokeAll($user);
 
-        $this->context->bypass(function () use ($tenant, $membership, $email, $raw) {
-            // Invalidate older, unaccepted invitations for this membership.
-            TenantInvitation::withoutTenancy()
-                ->where('membership_id', $membership->getKey())
-                ->whereNull('accepted_at')
-                ->update(['expires_at' => now()->subSecond(), 'updated_at' => now()]);
-
-            $invitation = new TenantInvitation([
-                'membership_id' => $membership->getKey(),
-                'email' => $email,
-                'token_hash' => TenantInvitation::hashToken($raw),
-                'expires_at' => now()->addHours(config('hrms.invitation_ttl_hours')),
-            ]);
-            $invitation->tenant_id = $tenant->getKey();
-            $invitation->save();
-        });
-
-        return $raw;
+        return $user;
     }
 
     /** HR policy parts a workspace starts from (consumed as each module ships). */

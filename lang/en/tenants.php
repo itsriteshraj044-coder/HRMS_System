@@ -27,7 +27,7 @@ return [
     'overview' => [
         'address' => 'Workspace address',
         'owner' => 'Owner',
-        'owner_pending' => 'Invitation pending',
+        'owner_pending' => 'Not active yet',
         'industry' => 'Industry',
         'regional' => 'Regional',
         'limits' => 'Limits',
@@ -55,7 +55,7 @@ return [
         'password' => 'Your password',
         'transfer' => 'Transfer ownership',
         'transfer_to' => 'New owner',
-        'resend_owner' => 'Resend owner invitation',
+        'reset_owner_password' => 'Reset owner password',
     ],
     'edit_title' => 'Workspace details',
     'save' => 'Save details',
@@ -75,4 +75,6 @@ return [
         'owner_must_be_active' => 'Ownership can only be transferred to an active member of this workspace.',
         'already_owner' => 'This member is already the owner.',
     ],
+    'owner_password_help' => 'Sets a temporary password for :email. They must change it at their next sign-in, and all their devices are signed out.',
+    'owner_password_reset' => 'Owner password reset. Share the temporary password with them securely.',
 ];

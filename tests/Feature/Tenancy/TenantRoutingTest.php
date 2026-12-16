@@ -24,7 +24,6 @@ class TenantRoutingTest extends TestCase
                 'domain' => $domain,
                 'type' => TenantDomain::TYPE_CUSTOM,
                 'status' => $status,
-                'verification_token' => str_repeat('a', 40),
                 'verified_at' => $verified ? now() : null,
             ]);
             $d->tenant_id = $tenant->id;
@@ -100,10 +99,10 @@ class TenantRoutingTest extends TestCase
         $this->get('http://hr.acme-client.com/t/rival')->assertNotFound();
     }
 
-    public function test_unverified_disabled_or_unknown_domains_are_rejected(): void
+    public function test_inactive_disabled_or_unknown_domains_are_rejected(): void
     {
         $tenant = $this->tenant(['slug' => 'acme']);
-        $this->addDomain($tenant, 'pending.acme.com', TenantDomain::STATUS_PENDING, false);
+        $this->addDomain($tenant, 'pending.acme.com', TenantDomain::STATUS_VERIFIED, true); // added, not activated yet
         $this->addDomain($tenant, 'disabled.acme.com', TenantDomain::STATUS_DISABLED, true);
 
         $this->get('http://pending.acme.com/')->assertNotFound();

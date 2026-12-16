@@ -196,7 +196,9 @@
                     <p class="mt-2 text-sm text-ink-subtle">{{ __('employees.no_account') }}</p>
                     @if ($canEdit && $employee->isCurrent())
                         @can('users.invite')
-                            <form method="POST" action="{{ route('tenant.employees.invite', $employee) }}" class="mt-3">@csrf
+                            <form method="POST" action="{{ route('tenant.employees.invite', $employee) }}" class="mt-3 space-y-3" novalidate>@csrf
+                                <x-ui.input name="password" type="password" id="employee-access-password" :label="__('users.temp_password')" :hint="__('users.temp_password_hint')" autocomplete="new-password" />
+                                <x-ui.input name="password_confirmation" type="password" id="employee-access-password-confirm" :label="__('users.temp_password_confirm')" autocomplete="new-password" />
                                 <button class="btn-secondary w-full" @disabled(! $employee->work_email)>{{ __('employees.invite') }}</button>
                                 <p class="mt-1 text-xs text-ink-subtle">{{ __('employees.invite_help') }}</p>
                                 @error('work_email')<p class="text-sm text-danger">{{ $message }}</p>@enderror

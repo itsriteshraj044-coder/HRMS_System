@@ -5,27 +5,20 @@ namespace App\Services\Tenancy;
 use App\Models\Tenant;
 use App\Models\TenantDomain;
 use App\Services\Audit\AuditLogger;
-use App\Services\Tenancy\Dns\DnsResolver;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Tenant domain lifecycle: pending → verified (DNS TXT proof) → active.
+ * Tenant domain lifecycle: added (ready) → active → disabled.
  *
- * The application never configures DNS records, addon domains or SSL
- * certificates. The operator does that in the hosting panel; this service
- * records ownership proof and controls routing. Subdomains of the platform's
- * own base domain are pre-verified (we control that zone) but still need
- * wildcard DNS + SSL on the host before activation.
+ * There is no DNS ownership check. The application never configures DNS
+ * records, addon domains or SSL certificates: the operator does that in the
+ * hosting panel and then activates the domain here, which controls routing.
  */
 class DomainService
 {
-    public const TXT_PREFIX = '_hrms-verify';
-
     public function __construct(
-        private readonly DnsResolver $dns,
         private readonly AuditLogger $audit,
         private readonly TenantContext $context,
         private readonly TenantResolver $resolver,
@@ -68,9 +61,8 @@ class DomainService
             $domain = new TenantDomain([
                 'domain' => $host,
                 'type' => $type,
-                'status' => $type === TenantDomain::TYPE_SUBDOMAIN ? TenantDomain::STATUS_VERIFIED : TenantDomain::STATUS_PENDING,
-                'verified_at' => $type === TenantDomain::TYPE_SUBDOMAIN ? now() : null,
-                'verification_token' => Str::random(40),
+                'status' => TenantDomain::STATUS_VERIFIED,
+                'verified_at' => now(),
                 'is_primary' => false,
             ]);
             $domain->tenant_id = $tenant->getKey();
@@ -82,46 +74,11 @@ class DomainService
         });
     }
 
-    public function txtHost(TenantDomain $domain): string
-    {
-        return self::TXT_PREFIX.'.'.$domain->domain;
-    }
-
-    public function txtValue(TenantDomain $domain): string
-    {
-        return 'hrms-verify='.$domain->verification_token;
-    }
-
-    /** Checks the TXT record now. Returns true when verified. */
-    public function verify(TenantDomain $domain): bool
-    {
-        if ($domain->verified_at !== null) {
-            return true;
-        }
-
-        $expected = $this->txtValue($domain);
-        $found = collect($this->dns->txtRecords($this->txtHost($domain)))
-            ->contains(fn ($v) => hash_equals($expected, trim($v, " \"\t")));
-
-        $domain->forceFill([
-            'last_checked_at' => now(),
-            'status' => $found ? TenantDomain::STATUS_VERIFIED : TenantDomain::STATUS_FAILED,
-            'verified_at' => $found ? now() : null,
-        ])->save();
-
-        $this->audit->log($found ? 'domain.verified' : 'domain.verification_failed', $domain, tenant: $this->tenantOf($domain), new: ['domain' => $domain->domain]);
-
-        return $found;
-    }
-
-    /** Route traffic for a verified domain. The operator confirms hosting/SSL is configured. */
+    /** Route traffic for a domain. The operator confirms hosting/SSL is configured. */
     public function activate(TenantDomain $domain, bool $sslConfirmed): void
     {
-        if ($domain->verified_at === null) {
-            throw ValidationException::withMessages(['domain' => __('domains.errors.not_verified')]);
-        }
-
         $domain->forceFill([
+            'verified_at' => $domain->verified_at ?? now(),
             'status' => TenantDomain::STATUS_ACTIVE,
             'ssl_status' => $sslConfirmed ? 'active' : 'pending',
         ])->save();

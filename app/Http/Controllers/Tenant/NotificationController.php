@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
-/** In-app notification centre (this workspace only) and email preferences. */
+/** In-app notification centre (this workspace only) and messaging-channel preferences. */
 class NotificationController extends Controller
 {
     public function __construct(private readonly TenantContext $context) {}
@@ -23,7 +23,6 @@ class NotificationController extends Controller
         return view('tenant.notifications.index', [
             'items' => $request->user()->notifications()->where('tenant_id', $this->context->id())->when($unreadOnly, fn ($q) => $q->whereNull('read_at'))->latest()->paginate(30)->withQueryString(),
             'unreadOnly' => $unreadOnly,
-            'emailOff' => NotificationPreferences::emailOff($request->user()),
         ]);
     }
 
@@ -47,11 +46,7 @@ class NotificationController extends Controller
 
     public function preferences(Request $request): RedirectResponse
     {
-        $v = $request->validate(['email' => ['nullable', 'array'], 'email.*' => [Rule::in(NotificationPreferences::CATEGORIES)],
-            'channels' => ['nullable', 'array'], 'channels.*' => ['nullable', 'array'], 'channels.*.*' => [Rule::in(NotificationPreferences::CATEGORIES)]]);
-        $on = $v['email'] ?? [];
-        UserPreference::query()->updateOrCreate(['user_id' => $request->user()->id, 'key' => 'notifications.email_off'],
-            ['value' => array_values(array_diff(NotificationPreferences::CATEGORIES, $on))]);
+        $v = $request->validate(['channels' => ['nullable', 'array'], 'channels.*' => ['nullable', 'array'], 'channels.*.*' => [Rule::in(NotificationPreferences::CATEGORIES)]]);
         foreach (app(\App\Services\Notifications\MessagingChannels::class)->enabled() as $channel) {
             UserPreference::query()->updateOrCreate(['user_id' => $request->user()->id, 'key' => 'notifications.'.$channel.'_on'],
                 ['value' => array_values(array_intersect((array) ($v['channels'][$channel] ?? []), NotificationPreferences::CATEGORIES))]);

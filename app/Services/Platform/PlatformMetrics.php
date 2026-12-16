@@ -35,7 +35,7 @@ class PlatformMetrics
                 'members_invited' => TenantMembership::withoutTenancy()->where('status', TenantMembership::STATUS_INVITED)->count(),
                 'people' => DB::table('tenant_memberships')->where('status', 'active')->distinct()->count('user_id'),
                 'platform_staff' => PlatformAdmin::query()->where('is_active', true)->count(),
-                'domains_pending' => TenantDomain::withoutTenancy()->whereIn('status', [TenantDomain::STATUS_PENDING, TenantDomain::STATUS_FAILED, TenantDomain::STATUS_VERIFIED])->count(),
+                'domains_pending' => TenantDomain::withoutTenancy()->where('status', TenantDomain::STATUS_VERIFIED)->count(),
                 'support_pending' => SupportAccessGrant::withoutTenancy()->where('status', SupportAccessGrant::PENDING)->count(),
                 'failed_logins_24h' => LoginEvent::withoutTenancy()->where('event', LoginEvent::LOGIN_FAILED)->where('created_at', '>=', now()->subDay())->count(),
                 'lockouts_24h' => LoginEvent::withoutTenancy()->where('event', LoginEvent::ACCOUNT_LOCKED)->where('created_at', '>=', now()->subDay())->count(),

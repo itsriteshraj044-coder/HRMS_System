@@ -39,7 +39,7 @@ class SupportAccessController extends Controller
         return view('platform.tenants.support', [
             'tenant' => $tenant->load('branding'),
             'grant' => $grant,
-            'members' => TenantMembership::query()->where('tenant_id', $tenant->id)->with(['user:id,name,email,last_login_at,mfa_enabled_at', 'roles:id,name'])->orderByDesc('is_owner')->get(),
+            'members' => TenantMembership::query()->where('tenant_id', $tenant->id)->with(['user:id,name,email,last_login_at', 'roles:id,name'])->orderByDesc('is_owner')->get(),
             'roles' => Role::query()->where('tenant_id', $tenant->id)->withCount(['permissions', 'memberships'])->orderBy('name')->get(),
             'modules' => $modules->catalogue()->only($modules->enabledKeys($tenant))->values(),
             'activity' => AuditLog::query()->where('tenant_id', $tenant->id)->latest('id')->limit(30)->get(),

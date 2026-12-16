@@ -5,11 +5,13 @@ namespace Database\Seeders;
 use App\Models\Tenant;
 use App\Services\Tenancy\TenantProvisioner;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
  * LOCAL DEVELOPMENT ONLY. Creates three workspaces from different industries.
- * Owners receive invitation tokens (printed once) — no passwords are set.
+ * Each owner gets a random temporary password (printed once) that must be
+ * changed on first sign-in.
  *
  *   php artisan db:seed --class=DemoTenantsSeeder
  */
@@ -35,8 +37,9 @@ class DemoTenantsSeeder extends Seeder
 
                 continue;
             }
-            $result = $provisioner->provision($demo);
-            $this->command?->info("{$result->tenant->name} (/t/{$result->tenant->slug}) owner invitation token: {$result->invitationToken}");
+            $password = Str::password(16);
+            $result = $provisioner->provision($demo + ['owner_password' => $password]);
+            $this->command?->info("{$result->tenant->name} (/t/{$result->tenant->slug}) owner {$result->owner->email} temporary password: {$password}");
         }
     }
 }

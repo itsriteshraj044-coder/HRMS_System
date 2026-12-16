@@ -134,10 +134,10 @@ tests/Feature|Unit/
 | Area | Prefix | Guard | Middleware |
 |---|---|---|---|
 | Public landing | `/` | — | `web` (central hosts only) |
-| Super Admin panel | `/platform/…` | `platform` | `web, auth:platform, platform.mfa, platform.context, can:<platform permission>` (nested resources `scopeBindings()`) |
+| Super Admin panel | `/platform/…` | `platform` | `web, auth:platform, platform.password, platform.context, can:<platform permission>` (nested resources `scopeBindings()`) |
 | Branding assets (public) | `/branding/{public_id}/{asset}` | — | `throttle:120,1`; serves only recorded paths |
 | Tenant workspace | `/t/{tenant}/…` (+ subdomains / custom domains) | `web` | `web, tenant, auth:web, tenant.member, module:<key>, can:<tenant permission>` |
-| Auth screens | `/t/{tenant}/login…`, `/platform/login…` | — | `web, [tenant], area.guest, throttle:auth / auth-email` |
+| Auth screens | `/t/{tenant}/login…`, `/platform/login…` | — | `web, [tenant], area.guest, throttle:auth` |
 | Career page (public) | `/t/{tenant}/careers` | — | `web, tenant, module:recruitment` |
 | REST API | `/api/v1/t/{tenant}/…` | Sanctum | `tenant, auth:sanctum, member, module:<key>, abilities` |
 
@@ -199,7 +199,7 @@ the installer (Phase 13), add the cron entry, and cache config, routes and views
 - **Shared registries:** dashboard widgets (`Support\Dashboard\Widgets`, per-user layout), HR policy appliers
   (`HrPolicyApplier`), workflow completion handlers (`WorkflowService::onComplete`), morph aliases (`MorphMap`).
 - **Generic notifications:** `RequestSubmittedNotification`, `RequestDecidedNotification`, `InfoNotification`
-  (mail + tenant-stamped database channel); email opt-out per category via a `NotificationSending` listener.
+  (tenant-stamped database channel only — the application sends no email); optional SMS / WhatsApp / push mirrors.
 - **Files:** `Support\Files\SecureFiles` (finfo detection, Office ZIP check, quota, safe downloads).
 - **API:** `routes/api.php` → `Api\V1\ApiController`; `tenant` → `auth:sanctum` → `api.token` (workspace binding,
   membership, `api.access`, ability) → the same Gate/RecordScope rules as the web app.
@@ -214,22 +214,21 @@ the installer (Phase 13), add the cron entry, and cache config, routes and views
 | D1 | Single DB with `tenant_id` and a fail-closed global scope | DB-per-tenant; `stancl/tenancy` | Shared hosting limits the number of DBs; fail-closed scope gives safety; context abstraction keeps DB-per-tenant possible later |
 | D2 | Custom RBAC instead of `spatie/laravel-permission` | spatie with teams | Needs per-grant data scopes, platform/tenant guard separation and template sync semantics |
 | D3 | Separate `platform_admins` table and guard | `is_super_admin` flag on users | Prevents privilege escalation by design |
-| D4 | Global `users` + `tenant_memberships` | Tenant-scoped users | One person, many tenants (consultants, group companies); clean invitations |
+| D4 | Global `users` + `tenant_memberships` | Tenant-scoped users | One person, many tenants (consultants, group companies) |
 | D5 | Path-based tenancy default; domains rewritten onto the same routes | Separate domain route groups | One route table, works on any host, simpler URL generation |
 | D6 | Catalogues as PHP data files synced to DB | Hardcoded enums | No hardcoded industry or module logic; Super Admin can edit DB copies |
 | D7 | Industry template snapshot copied into tenant settings at provisioning | Live reference | Template edits never silently change existing clients |
-| D8 | Owners onboard via single-use hashed invitation token | Generated password | No passwords in emails or logs; tokens expire after 72 h by default |
+| D8 | No email: administrators set temporary passwords that must be changed on first sign-in | Email invitations / reset links | Works without SMTP; `password_changed_at = NULL` marks a temporary password and forces a change |
 | D9 | `is_available` flag on modules | — | Lets modules be sold or entitled before they ship without exposing unfinished UI |
 | D10 | `Model::shouldBeStrict()` outside production | — | Catches N+1 queries, silently dropped attributes and lazy loading early |
 | D11 | Web logins are bound to one tenant (`hrms.auth_tenant_id`) | Global login across tenants | Being signed in to company A never grants a session in company B, even for the same person |
 | D12 | One set of auth controllers for both areas via `AuthArea` (derived from the route-name prefix) | Duplicate controllers | Same tested code paths; guards, brokers and tables never mix |
-| D13 | Own RFC 6238 TOTP instead of a 2FA package | `pragmarx/google2fa` | ~100 lines, verified against RFC vectors, no extra dependency; QR via `bacon/bacon-qr-code` (BSD-2) |
 | D14 | `IdentifyTenant` runs before authentication and removes `{tenant}` from controller params | — | Status rules apply before auth; positional controller params stay correct |
 | D15 | Recovery codes rendered in the POST response, never flashed | Flash + redirect | Secrets never persisted in the session store |
 | D16 | Sessions store `user_id` and `platform_admin_id` | Single `user_id` + guard column | Both identities can coexist in one browser and be listed and revoked independently |
 | D17 | `platform.context` middleware = explicit tenant-scope bypass for platform routes, plus `scopeBindings()` | Per-query `withoutTenancy()` | One audited place for cross-tenant access; nested resources can't be addressed under the wrong tenant |
 | D18 | Support access = client-approved, read-only, time-boxed grant | Impersonation | The prompt forbids unrestricted impersonation; clients keep control and see every view in their audit log |
-| D19 | Domain ownership via DNS TXT behind a `DnsResolver` interface | HTTP file challenge | Works before the domain points at the host; testable with a fake; no DNS/SSL automation claimed |
+| D19 | No domain ownership check; the operator activates a domain after configuring DNS/SSL in the host panel | DNS TXT challenge | Simpler operation; routing still requires explicit activation |
 | D20 | Branding images on the private disk + a dedicated public endpoint | `storage:link` public disk | Only recorded paths are served, with strict headers; no directory exposure |
 | D21 | Wizard state in the session, validated per step and re-validated at launch | Draft tenant rows | No half-provisioned tenants; provisioning stays one transaction |
 | D22 | Permanent deletion only after an archive retention period | Immediate delete | Protects against mistakes and supports contractual retention |

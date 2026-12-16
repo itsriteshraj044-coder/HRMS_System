@@ -24,13 +24,13 @@ class AuthorizationTest extends TestCase
         $employee = $this->member($tenant, ['employee']);
         $hr = $this->member($tenant, ['hr_admin']);
 
-        foreach (['/t/acme/members', '/t/acme/members/invite', '/t/acme/roles', '/t/acme/roles/create', '/t/acme/settings/security'] as $url) {
+        foreach (['/t/acme/members', '/t/acme/members/create', '/t/acme/roles', '/t/acme/roles/create', '/t/acme/settings/security'] as $url) {
             $this->actingAsMember($employee, $tenant)->get($url)->assertForbidden();
         }
 
         $this->actingAsMember($hr, $tenant);
         $this->get('/t/acme/members')->assertOk();
-        $this->get('/t/acme/members/invite')->assertOk();
+        $this->get('/t/acme/members/create')->assertOk();
         $this->get('/t/acme/roles')->assertOk();
         $this->get('/t/acme/roles/create')->assertForbidden(); // hr_admin: roles.view only
         $this->get('/t/acme/settings/security')->assertForbidden();

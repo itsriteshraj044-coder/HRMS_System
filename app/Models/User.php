@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Contracts\SecuredAccount;
 use App\Models\Concerns\HasAccountSecurity;
-use App\Notifications\ResetPasswordNotification;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Tenancy\TenantScope;
 use Database\Factories\UserFactory;
@@ -42,7 +41,6 @@ class User extends Authenticatable implements SecuredAccount
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -70,14 +68,5 @@ class User extends Authenticatable implements SecuredAccount
             ->where('tenant_id', $tenant->getKey())
             ->where('user_id', $this->getKey())
             ->first());
-    }
-
-    /**
-     * Password reset links are sent by the tenant flow with the tenant slug;
-     * see App\Http\Controllers\Auth\PasswordResetLinkController.
-     */
-    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
-    {
-        $this->notify(new ResetPasswordNotification($token, 'tenant', app(TenantContext::class)->get()));
     }
 }

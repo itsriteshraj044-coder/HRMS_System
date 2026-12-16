@@ -7,6 +7,7 @@ use App\Models\PlatformAdmin;
 use App\Services\Platform\PlatformStaffService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\View\View;
 
 class StaffController extends Controller
@@ -27,8 +28,9 @@ class StaffController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:190'],
             'role' => ['required', 'string'],
+            'password' => ['required', 'confirmed', PasswordRule::defaults()],
         ]);
-        $this->staff->create($data['name'], $data['email'], $data['role']);
+        $this->staff->create($data['name'], $data['email'], $data['role'], $data['password']);
 
         return back()->with('status', __('staff.created', ['email' => $data['email']]));
     }
@@ -54,10 +56,11 @@ class StaffController extends Controller
         return back()->with('status', __('staff.reactivated'));
     }
 
-    public function resend(PlatformAdmin $admin): RedirectResponse
+    public function resetPassword(Request $request, PlatformAdmin $admin): RedirectResponse
     {
-        $this->staff->resendInvitation($admin);
+        $data = $request->validate(['password' => ['required', 'confirmed', PasswordRule::defaults()]]);
+        $this->staff->resetPassword($admin, $data['password'], $request->user('platform'));
 
-        return back()->with('status', __('staff.resent'));
+        return back()->with('status', __('staff.password_reset'));
     }
 }
